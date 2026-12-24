@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Cafe Status | StudyScout</title>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="auth.css">
+    <script type="module" src="auth.js"></script>
+</head>
+
+<body>
+
+    <!-- PHONE FRAME -->
+    <div class="phone">
+        <div class="screen">
+
+            <!-- BACKGROUND DECORATIONS -->
+            <div class="background-glow glow-one"></div>
+            <div class="background-glow glow-two"></div>
+
+
+            <!-- HEADER -->
+            <header class="main-header">
+
+                <a class="mini-brand" href="girissayfasi.html">
+                    StudyScout<span>.</span>
+                </a>
+
+                <nav class="navigation">
+                    <a href="girissayfasi.html" class="nav-link">Home</a>
+                    <a href="cafe-status.html" class="nav-link active">Cafe Status</a>
+                    <a href="update.html" class="nav-link">Update Info</a>
+                </nav>
+
+                <a class="header-pill" href="update.html">
+                    Update info <span>↗</span>
+                </a>
+
+            </header>
+
+
+            <!-- MAIN CONTENT -->
+            <main>
+
+                <!-- PAGE HEADING -->
+                <section class="page-hero">
+
+                    <a class="back-link" href="girissayfasi.html#cafes">← Back to cafes</a>
+
+                    <p class="eyebrow">
+                        <span class="eyebrow-dot"></span>
+                        LIVE STATUS
+                    </p>
+
+                    <h1 class="page-title" id="cafe-name">Arabica</h1>
+
+                    <p class="page-subtitle" id="cafe-location">
+                        ⌖ Central district &nbsp;·&nbsp; ★ 4.8
+                    </p>
+
+                </section>
+
+
+                <!-- STATUS -->
+                <section class="status-section">
+
+                    <div class="status-photo photo-one">
+                        <span class="photo-label">STUDY PICK</span>
+                        <span class="photo-art">☕</span>
+                    </div>
+
+                    <div class="status-panels">
+
+                        <!-- OCCUPANCY -->
+                        <div class="status-panel">
+
+                            <p class="panel-label">👥 Occupancy</p>
+
+                            <p class="panel-number" id="occupancy-percent">35%</p>
+
+                            <div class="occupancy-track">
+                                <span id="occupancy-fill" style="width:35%"></span>
+                            </div>
+
+                            <p class="panel-note" id="occupancy-note">
+                                Plenty of free seats right now.
+                            </p>
+
+                            <p class="panel-time" id="occupancy-time">Updated 5 min ago</p>
+
+                        </div>
+
+
+                        <!-- NOISE + TEMPERATURE + OUTLETS -->
+                        <div class="panel-row">
+
+                            <div class="status-panel small">
+                                <p class="panel-label">🔈 Noise</p>
+                                <span class="status-chip quiet" id="noise-level">● Low noise</span>
+                                <p class="panel-note">Good for deep focus.</p>
+                                <p class="panel-time" id="noise-time">Updated 8 min ago</p>
+                            </div>
+
+                            <div class="status-panel small">
+                                <p class="panel-label">🌡 Temperature</p>
+                                <span class="status-chip temp-ok" id="temperature-level">🌡 Comfortable</span>
+                                <p class="panel-note">Not too hot, not too cold.</p>
+                                <p class="panel-time" id="temperature-time">Updated 15 min ago</p>
+                            </div>
+
+                            <div class="status-panel small">
+                                <p class="panel-label">🔌 Outlets</p>
+                                <span class="status-chip outlets-yes" id="outlet-status">🔌 Available</span>
+                                <p class="panel-note">Several free sockets.</p>
+                                <p class="panel-time" id="outlet-time">Updated 12 min ago</p>
+                            </div>
+
+                        </div>
+
+
+                        <p class="last-update" id="last-update">
+                            Latest update by <b>Elif K.</b> · 5 min ago
+                        </p>
+
+                        <a class="main-button" href="update.html">
+                            📝 Update this cafe
+                        </a>
+
+                    </div>
+
+                </section>
+
+            </main>
+
+
+            <!-- FOOTER -->
+            <footer class="main-footer">
+
+                <a class="footer-brand" href="girissayfasi.html">
+                    StudyScout<span>.</span>
+                </a>
+
+                <p>Discover. Focus. Achieve.</p>
+
+                <span class="footer-copy">
+                    MADE FOR YOUR NEXT GOOD IDEA ✦
+                </span>
+
+            </footer>
+
+        </div>
+    </div>
+
+</body>
+</html>

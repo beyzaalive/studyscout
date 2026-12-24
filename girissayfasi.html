@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>StudyScout | Find Your Study Spot</title>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="auth.css">
+    <script type="module" src="auth.js"></script>
+</head>
+
+<body>
+
+    <!-- PHONE FRAME -->
+    <div class="phone">
+        <div class="screen">
+
+            <!-- BACKGROUND DECORATIONS -->
+            <div class="background-glow glow-one"></div>
+            <div class="background-glow glow-two"></div>
+
+
+            <!-- HEADER -->
+            <header class="main-header">
+
+                <a class="mini-brand" href="girissayfasi.html">
+                    StudyScout<span>.</span>
+                </a>
+
+                <nav class="navigation">
+                    <a href="girissayfasi.html" class="nav-link active">Home</a>
+                    <a href="cafe-status.html" class="nav-link">Cafe Status</a>
+                    <a href="update.html" class="nav-link">Update Info</a>
+                </nav>
+
+                <a class="header-pill" href="#cafes">
+                    Explore cafes <span>↗</span>
+                </a>
+
+            </header>
+
+
+            <!-- MAIN CONTENT -->
+            <main>
+
+                <!-- HERO SECTION -->
+                <section class="hero-section">
+
+                    <div class="hero-content">
+
+                        <p class="eyebrow">
+                            <span class="eyebrow-dot"></span>
+                            YOUR NEXT FOCUS SPOT
+                        </p>
+
+                        <h1 class="brand-name">
+                            STUDY<br>
+                            <span>SCOUT</span>
+                        </h1>
+
+                        <h2 class="hero-title">
+                            Find your perfect<br>
+                            study spot.
+                        </h2>
+
+                        <p class="hero-description">
+                            Check live crowd levels, noise and power outlets
+                            in nearby cafes, updated by people who are
+                            sitting there right now.
+                        </p>
+
+
+                        <!-- SEARCH FORM -->
+                        <form class="search-form" action="#cafes">
+
+                            <span class="search-icon">⌕</span>
+
+                            <input
+                                type="search"
+                                id="cafe-search"
+                                name="search"
+                                placeholder="Search cafes or locations..."
+                                autocomplete="off"
+                            >
+
+                            <button type="submit">
+                                Search <span>→</span>
+                            </button>
+
+                        </form>
+
+                        <!-- QUICK FILTERS (JS can read data-filter) -->
+                        <div class="filter-chips" id="filters">
+                            <button type="button" class="chip active" data-filter="all">All</button>
+                            <button type="button" class="chip" data-filter="quiet">🤫 Quiet</button>
+                            <button type="button" class="chip" data-filter="outlets">🔌 Outlets</button>
+                            <button type="button" class="chip" data-filter="empty">🟢 Not crowded</button>
+                        </div>
+
+                        <p class="hero-note">
+                            <span>✦</span>
+                            A little less noise. A little more focus.
+                        </p>
+
+                        <div class="hero-decoration">
+                            <span>✧</span>
+                            <span>✦</span>
+                            <span>·</span>
+                        </div>
+
+                    </div>
+
+
+                    <!-- HERO ILLUSTRATION -->
+                    <div class="hero-illustration">
+
+                        <div class="orbit orbit-one"></div>
+                        <div class="orbit orbit-two"></div>
+
+                        <div class="spark spark-one">✦</div>
+                        <div class="spark spark-two">✧</div>
+                        <div class="spark spark-three">✦</div>
+
+                        <div class="sticker-card">
+
+                            <div class="sticker-tape"></div>
+
+                            <div class="book book-back"></div>
+                            <div class="book book-front"></div>
+
+                            <div class="coffee-cup">
+
+                                <div class="cup-lid"></div>
+
+                                <div class="cup-body">
+                                    <span>☕</span>
+                                </div>
+
+                                <div class="cup-sleeve">
+                                    FOCUS<br>
+                                    FUEL
+                                </div>
+
+                                <div class="cup-handle"></div>
+
+                            </div>
+
+                            <div class="pencil"></div>
+
+                            <div class="sticker-caption">
+                                GOOD IDEAS<br>
+                                START HERE
+                            </div>
+
+                        </div>
+
+                        <div class="floating-tag tag-top">
+                            ☁ cozy corners
+                        </div>
+
+                        <div class="floating-tag tag-bottom">
+                            ✦ focus mode: ON
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- NEARBY CAFES -->
+                <section class="nearby-cafes" id="cafes">
+
+                    <div class="section-heading">
+
+                        <div>
+
+                            <p class="eyebrow">
+                                A PLACE TO SETTLE IN
+                            </p>
+
+                            <h2>
+                                Nearby <span>cafes.</span>
+                            </h2>
+
+                            <p class="section-description">
+                                Live status from people inside the cafe.
+                                Pick a spot, or help others by updating it.
+                            </p>
+
+                        </div>
+
+                        <a class="view-all" href="cafe-status.html">
+                            View all cafes <span>→</span>
+                        </a>
+
+                    </div>
+
+
+                    <!-- CAFE LIST -->
+                    <div class="cafe-list" id="cafe-list">
+
+
+                        <!-- CAFE 1 -->
+                        <article class="cafe-card"
+                                 data-cafe-id="1"
+                                 data-name="Arabica"
+                                 data-noise="low"
+                                 data-outlets="yes"
+                                 data-occupancy="35"
+                                 data-temp="comfortable">
+
+                            <a href="cafe-status.html?cafe=1" class="cafe-link">
+
+                                <div class="cafe-photo photo-one">
+
+                                    <span class="photo-label">
+                                        STUDY PICK
+                                    </span>
+
+                                    <span class="photo-art">☕</span>
+
+                                    <span class="photo-corner-icon">
+                                        ↗
+                                    </span>
+
+                                </div>
+
+                                <div class="cafe-info">
+
+                                    <div class="cafe-title-row">
+                                        <h3>Arabica</h3>
+                                        <span class="rating">★ 4.8</span>
+                                    </div>
+
+                                    <p class="cafe-location">
+                                        ⌖ Central district
+                                    </p>
+
+                                    <div class="status-row">
+
+                                        <span class="status-chip quiet">
+                                            ● Low noise
+                                        </span>
+
+                                        <span class="status-chip outlets-yes">
+                                            🔌 Outlets
+                                        </span>
+
+                                        <span class="status-chip temp-ok">
+                                            🌡 Comfortable
+                                        </span>
+
+                                        <span class="occupancy">
+                                            35% full
+                                        </span>
+
+                                    </div>
+
+                                    <div class="occupancy-track">
+                                        <span style="width:35%"></span>
+                                    </div>
+
+                                    <p class="last-updated">
+                                        Updated 5 min ago
+                                    </p>
+
+                                    <div class="card-footer">
+                                        <span>View cafe details</span>
+                                        <span>→</span>
+                                    </div>
+
+                                </div>
+
+                            </a>
+
+                        </article>
+
+
+                        <!-- CAFE 2 -->
+                        <article class="cafe-card"
+                                 data-cafe-id="2"
+                                 data-name="Biblion"
+                                 data-noise="high"
+                                 data-outlets="few"
+                                 data-occupancy="80"
+                                 data-temp="warm">
+
+                            <a href="cafe-status.html?cafe=2" class="cafe-link">
+
+                                <div class="cafe-photo photo-two">
+
+                                    <span class="photo-art">📚</span>
+
+                                    <span class="photo-corner-icon">
+                                        ↗
+                                    </span>
+
+                                </div>
+
+                                <div class="cafe-info">
+
+                                    <div class="cafe-title-row">
+                                        <h3>Biblion</h3>
+                                        <span class="rating">★ 4.6</span>
+                                    </div>
+
+                                    <p class="cafe-location">
+                                        ⌖ University area
+                                    </p>
+
+                                    <div class="status-row">
+
+                                        <span class="status-chip busy">
+                                            ● High noise
+                                        </span>
+
+                                        <span class="status-chip outlets-few">
+                                            🔌 Few outlets
+                                        </span>
+
+                                        <span class="status-chip temp-warm">
+                                            🌡 Warm
+                                        </span>
+
+                                        <span class="occupancy">
+                                            80% full
+                                        </span>
+
+                                    </div>
+
+                                    <div class="occupancy-track">
+                                        <span style="width:80%"></span>
+                                    </div>
+
+                                    <p class="last-updated">
+                                        Updated 12 min ago
+                                    </p>
+
+                                    <div class="card-footer">
+                                        <span>View cafe details</span>
+                                        <span>→</span>
+                                    </div>
+
+                                </div>
+
+                            </a>
+
+                        </article>
+
+
+                        <!-- CAFE 3 -->
+                        <article class="cafe-card"
+                                 data-cafe-id="3"
+                                 data-name="BrewMood"
+                                 data-noise="medium"
+                                 data-outlets="no"
+                                 data-occupancy="50"
+                                 data-temp="cool">
+
+                            <a href="cafe-status.html?cafe=3" class="cafe-link">
+
+                                <div class="cafe-photo photo-three">
+
+                                    <span class="photo-art">🥐</span>
+
+                                    <span class="photo-corner-icon">
+                                        ↗
+                                    </span>
+
+                                </div>
+
+                                <div class="cafe-info">
+
+                                    <div class="cafe-title-row">
+                                        <h3>BrewMood</h3>
+                                        <span class="rating">★ 4.7</span>
+                                    </div>
+
+                                    <p class="cafe-location">
+                                        ⌖ Riverside street
+                                    </p>
+
+                                    <div class="status-row">
+
+                                        <span class="status-chip moderate">
+                                            ● Medium noise
+                                        </span>
+
+                                        <span class="status-chip outlets-no">
+                                            🔌 No outlets
+                                        </span>
+
+                                        <span class="status-chip temp-cool">
+                                            🌡 Cool
+                                        </span>
+
+                                        <span class="occupancy">
+                                            50% full
+                                        </span>
+
+                                    </div>
+
+                                    <div class="occupancy-track">
+                                        <span style="width:50%"></span>
+                                    </div>
+
+                                    <p class="last-updated">
+                                        Updated 20 min ago
+                                    </p>
+
+                                    <div class="card-footer">
+                                        <span>View cafe details</span>
+                                        <span>→</span>
+                                    </div>
+
+                                </div>
+
+                            </a>
+
+                        </article>
+
+                    </div>
+
+                </section>
+
+            </main>
+
+
+            <!-- FOOTER -->
+            <footer class="main-footer">
+
+                <a class="footer-brand" href="girissayfasi.html">
+                    StudyScout<span>.</span>
+                </a>
+
+                <p>Discover. Focus. Achieve.</p>
+
+                <span class="footer-copy">
+                    MADE FOR YOUR NEXT GOOD IDEA ✦
+                </span>
+
+            </footer>
+
+        </div>
+    </div>
+
+</body>
+</html>
