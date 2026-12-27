@@ -2,7 +2,7 @@
    StudyScout mobil: uygulama cekirdegi
    ========================================================== */
 import { I18N } from "./i18n.js";
-import { buildCafes, trendOf, isValid, ageMin, nearbyCafes, PRESENCE_MIN } from "./core.js";
+import { buildCafes, trendOf, isValid, ageMin, nearbyCafes, withSamples, sampleTrend, PRESENCE_MIN } from "./core.js";
 import { currentWifi, currentPosition } from "./native.js";
 import { Views } from "./views.js";
 import { MUGLA_CAFES } from "./mugla-cafes.js";
@@ -25,7 +25,7 @@ export const App = {
     // Bulunulan mekan. via: wifi | near (konum). options: konuma gore olabilecek mekanlar
     here: { cafeId: null, reason: null, via: null, options: [] }, checking: false,
     lang: prefs.get("lang", "tr"), theme: prefs.get("theme", "light"),
-    favorites: prefs.get("favs", []),
+    favorites: prefs.get("favs", []), samples: prefs.get("samples", true),
     view: "home", params: {}, filter: "all", search: "",
     draft: null, commentDraft: "", commentAnon: false, commentAsk: false, spotDraft: {},
     dirty: false,
@@ -78,14 +78,20 @@ export const App = {
 
     /* ---- hesaplanan veriler ---- */
     cafes(all) {
-        const list = buildCafes(this.data, this.position, this.favorites, Date.now());
+        const list = buildCafes({ ...this.data, reports: this.reports() }, this.position, this.favorites, Date.now());
         return all ? list : list.filter((c) => c.visible !== false && !c.closed);
     },
     /** Hazir listeden henuz eklenmemis olanlar */
     missingCafes() { return MUGLA_CAFES.filter((m) => !this.data.cafes.some((c) => c.id === m.id)); },
     cafe(id) { return this.cafes(true).find((c) => c.id === id); },
-    reportsOf(id) { return this.data.reports.filter((r) => r.cafeId === id); },
-    trend(id) { return trendOf(this.reportsOf(id)); },
+    /** Ekranda gosterilen bildirimler: gercekler + (aciksa) ornekler. data.reports hep gercektir. */
+    reports() { return this.samples ? withSamples(this.data.cafes, this.data.reports, Date.now()) : this.data.reports; },
+    reportsOf(id) { return this.reports().filter((r) => r.cafeId === id).sort((a, b) => b.createdAt - a.createdAt); },
+    trend(id) {
+        const real = trendOf(this.data.reports.filter((r) => r.cafeId === id));
+        if (!this.samples || real.filter((x) => x.pct != null).length >= 2) return { rows: real, sample: false };
+        return { rows: sampleTrend(id, Date.now()), sample: true };
+    },
     valid(r) { return isValid(r, Date.now()); },
     age(x) { return ageMin(x, Date.now()); },
     presenceMin: PRESENCE_MIN,
@@ -273,6 +279,7 @@ export const App = {
             if (d.id === this.here.cafeId || !this.isHere(d.id)) return;
             this.here = { ...this.here, cafeId: d.id }; this.resetDraft(); this.render();
         },
+        samplesw() { this.samples = !this.samples; prefs.set("samples", this.samples); this.render(); },
         anon() { this.draft.anon = !this.draft.anon; this.render(); },
         async share() {
             const r = this.draft, m = {};

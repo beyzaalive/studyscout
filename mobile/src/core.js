@@ -126,6 +126,40 @@ export function tally(answers, commentId) {
         last: a.length ? Math.max(...a.map((x) => x.at)) : null };
 }
 
+/* ---- ORNEK BILDIRIMLER ----
+   Uygulama yayina cikana kadar mekanlar bos gorunmesin diye. Veritabanina YAZILMAZ, telefonda
+   hesaplanir, her zaman ORNEK etiketiyle gosterilir ve gercek bildirim gelen mekanda kaybolur.
+   Her biri yaslanir, suresi dolmadan yenisi gelir; herkeste ayni gorunur. */
+const NAMES = ["Elif K.", "Mert A.", "Ada T.", "Can Ö.", "Deniz Y.", "Ozan B.", "Ece G.", "Kaan S.", "Zeynep D.", "Arda M.", "İrem U.", "Baran Ç."];
+const rnd = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+/** Mekanin o saatteki ornek yogunlugu, 0-1 */
+function busyAt(id, hour) {
+    const rush = Math.exp(-((hour - 14.5) ** 2) / 18) * 0.55 + Math.exp(-((hour - 20) ** 2) / 8) * 0.35;
+    return Math.min(1, Math.max(0, rush * 0.7 + rnd(id + "b") * 0.75 - 0.12));
+}
+const CYCLE = 80 * 60000;
+export function sampleReports(cafe, now) {
+    return Array.from({ length: 3 + Math.floor(rnd(cafe.id + "n") * 3) }, (_, k) => {
+        const shifted = now + rnd(cafe.id + "t" + k) * CYCLE, turn = Math.floor(shifted / CYCLE);
+        const createdAt = now - (shifted % CYCLE) - 60000, key = cafe.id + k + "/" + turn;
+        const busy = busyAt(cafe.id, new Date(createdAt).getHours()) + (rnd(key + "o") - 0.5) * 0.2;
+        const loud = busy * 0.5 + rnd(cafe.id + "l") * 0.5 + (rnd(key + "l") - 0.5) * 0.15;
+        const heat = rnd(cafe.id + "h") + (rnd(key + "h") - 0.5) * 0.2, plugs = rnd(cafe.id + "p") - busy * 0.3;
+        const pick = (v, a, b, list) => list[v < a ? 0 : v < b ? 1 : 2];
+        return { id: "sample-" + key, cafeId: cafe.id, uid: "sample-" + k, sample: true, hidden: false, createdAt,
+            name: NAMES[Math.floor(rnd(cafe.id + "u") * NAMES.length + k * 5) % NAMES.length],
+            occupancy: pick(busy, 0.38, 0.72, VALUES.occupancy), noise: pick(loud, 0.42, 0.68, VALUES.noise),
+            temperature: pick(heat, 0.2, 0.8, VALUES.temperature), outlets: pick(1 - plugs, 0.6, 0.9, VALUES.outlets) };
+    }).sort((a, b) => b.createdAt - a.createdAt);
+}
+/** Gecerli gercek bildirimi olmayan mekanlara ornek ekler. */
+export function withSamples(cafes, reports, now) {
+    const live = new Set(reports.filter((r) => isValid(r, now)).map((r) => r.cafeId));
+    return reports.concat(cafes.filter((c) => !live.has(c.id)).flatMap((c) => sampleReports(c, now)));
+}
+export const sampleTrend = (id, now) => Array.from({ length: 17 }, (_, i) => i + 7).map((hour) => ({
+    hour, pct: hour <= new Date(now).getHours() ? Math.round(15 + busyAt(id, hour) * 75) : null }));
+
 /* Mekan basina, son PRESENCE_MIN dakikada Wi-Fi'a bagli gorunen kisi sayisi */
 export function connectedCounts(presence, now) {
     const out = {};
@@ -142,7 +176,7 @@ export function buildCafes(data, position, favorites, now) {
         const status = statusOf(reports, now);
         const distance = haversine(position, c);
         const isOpen = isOpenAt(c, new Date(now));
-        return { ...c, status, distance, isOpen, connected: counts[c.id] || 0,
+        return { ...c, status, sampled: !!status.latest && !!status.latest.sample, distance, isOpen, connected: counts[c.id] || 0,
             favorite: favorites.includes(c.id), ...scoreOf(status, isOpen, distance) };
     });
     return list.sort((a, b) => (a.distance ?? 1e12) - (b.distance ?? 1e12) || a.name.localeCompare(b.name));

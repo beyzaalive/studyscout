@@ -5,7 +5,7 @@ const app = "android/app/src/main";
 const pkg = app + "/java/com/spothunters/studyscout/";
 for (const f of ["MainActivity.java", "WifiSpotPlugin.java"]) copyFileSync("native/" + f, pkg + f);
 
-// Simge: native/icon/make-icon.py cizer
+// Simge: native/icon/icon-fg.svg ve icon-bg.svg dosyalarindan uretilen boylar
 const res = app + "/res";
 cpSync("native/icon/res", res, { recursive: true });
 const adaptive = `<?xml version="1.0" encoding="utf-8"?>
