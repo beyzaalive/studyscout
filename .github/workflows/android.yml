@@ -1,0 +1,38 @@
+name: Android
+on:
+  push:
+    paths: ["mobile/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile/rules-test } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: cp ../firestore.rules . && npm install --no-audit --no-fund && npm test
+  apk:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm install --no-audit --no-fund && npm run build
+      - run: npx cap add android && node prepare-android.mjs && npx cap sync android
+      - run: cd android && ./gradlew --no-daemon assembleRelease
+      # Imzalama anahtari repoda durmaz; dosya imzasiz cikar, disarida imzalanir.
+      - run: |
+          mkdir -p out
+          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/studyscout-unsigned.apk
+          cp "$BT/lib/apksigner.jar" out/
+      - uses: actions/upload-artifact@v4
+        with: { name: studyscout-apk, path: mobile/out, retention-days: 14 }
