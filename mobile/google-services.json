@@ -1,0 +1,17 @@
+{
+  "project_info": {
+    "project_number": "669427123445",
+    "project_id": "studyscout-spothunters",
+    "storage_bucket": "studyscout-spothunters.firebasestorage.app"
+  },
+  "client": [{
+    "client_info": {
+      "mobilesdk_app_id": "1:669427123445:android:019cc83358b401f73f71bc",
+      "android_client_info": { "package_name": "com.spothunters.studyscout" }
+    },
+    "oauth_client": [{ "client_id": "669427123445-vqpiljlo7rm6t39r3qic05psb11kr1g0.apps.googleusercontent.com", "client_type": 3 }],
+    "api_key": [{ "current_key": "AIzaSyA4WB_M0k-8elUfZoilRY9uZmugJy3r-OQ" }],
+    "services": { "appinvite_service": { "other_platform_oauth_client": [{ "client_id": "669427123445-vqpiljlo7rm6t39r3qic05psb11kr1g0.apps.googleusercontent.com", "client_type": 3 }] } }
+  }],
+  "configuration_version": "1"
+}
