@@ -1,0 +1,92 @@
+/* Telefon ekrani icin duzen. Renkler ve bilesenler style.css'ten gelir. */
+:root { --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --bot: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
+.app { height: 100dvh; max-width: 620px; margin: 0 auto; }
+.view { padding: 18px 16px 28px; }
+.view-enter { animation: none; }
+.topbar { flex-wrap: nowrap; padding: calc(10px + var(--top)) 16px 10px; }
+.background-glow { filter: blur(60px); }
+.brand { background: none; border: 0; padding: 0; color: var(--ink); }
+.icon-button { width: 44px; height: 44px; font-size: 16px; }
+.lang-toggle button { padding: 12px 13px; font-size: 13px; }
+
+.tabbar { position: relative; z-index: 5; flex: none; display: flex; border-top: 1px solid var(--line);
+    background: var(--paper); padding: 6px 6px calc(6px + var(--bot)); }
+.tabbar button { flex: 1; min-width: 0; min-height: 52px; border: 0; background: none; color: var(--ink-soft);
+    font-size: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px; }
+.tabbar button span { font-size: 19px; line-height: 1.2; }
+.tabbar button.active { background: var(--cream-deep); color: var(--brown-deep); }
+[data-theme="dark"] .tabbar button.active { color: var(--ink); }
+
+#notice { position: relative; z-index: 4; padding: 9px 16px; font-size: 13.5px; font-weight: 600; background: var(--amber-soft); color: var(--amber-ink); text-align: center; }
+#notice button { margin-left: 8px; font-weight: 800; color: inherit; background: none; border: 0; text-decoration: underline; padding: 8px; }
+
+.hero { display: block; padding: 4px 0 10px; }
+.brand-name { font-size: 50px; }
+.hero-title { font-size: 21px; }
+.section-heading { display: block; margin-top: 26px; }
+.section-heading h2 { font-size: 26px; }
+.section-heading .button { margin-top: 10px; }
+.search-form input { font-size: 16px; min-width: 0; }
+.filter-chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 8px; scrollbar-width: none; }
+.filter-chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 42px; font-size: 14px; }
+.cafe-grid { grid-template-columns: 1fr; }
+.cafe-photo { height: 96px; }
+.cafe-card { cursor: pointer; }
+.fav-button { width: 44px; height: 44px; }
+.back-link { min-height: 44px; }
+.best-pick { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; padding: 14px; width: 100%; }
+.best-pick-art { width: 52px; height: 52px; font-size: 26px; }
+.best-pick-body { min-width: 0; }
+.detail-grid { grid-template-columns: 1fr; gap: 14px; }
+.panel-row { grid-template-columns: 1fr; }
+.option-grid { grid-template-columns: repeat(3, 1fr); }
+.option { min-height: 72px; font-size: 13px; padding: 10px 4px; }
+.button { min-height: 46px; }
+.button.small { min-height: 44px; }
+.button.link { background: none; box-shadow: none; border: 0; color: var(--ink-soft); font-weight: 600; min-height: 44px; padding: 0 8px; text-decoration: underline; cursor: pointer; font-size: 13px; }
+.form-card { max-width: none; padding: 18px 16px; }
+.field { font-size: 16px; min-height: 46px; width: 100%; }
+textarea.field { min-height: 78px; resize: vertical; line-height: 1.45; }
+.gate { align-items: flex-start; }
+.gate .button { margin-top: 10px; }
+.feed-item { align-items: flex-start; }
+.feed-body { min-width: 0; flex: 1; }
+.feed-text { margin: 4px 0 0; overflow-wrap: anywhere; user-select: text; }
+.feed-item.removed { opacity: .75; font-size: 14px; }
+.stats { grid-template-columns: repeat(2, 1fr); }
+.row-actions { flex-wrap: wrap; margin-top: 8px; }
+.trend { overflow-x: auto; }
+.trend-pct { display: none; }
+.footer { padding-bottom: 18px; }
+.connected { display: flex; align-items: center; gap: 14px; }
+.connected b { font-size: 34px; line-height: 1; }
+.connected-tag { font-weight: 700; color: var(--brown-deep); }
+[data-theme="dark"] .connected-tag { color: var(--brown); }
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.field-grid .wide { grid-column: 1 / -1; }
+.field-grid label { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.toast { bottom: calc(84px + var(--bot)); max-width: calc(100vw - 32px); width: max-content; white-space: normal; text-align: center; }
+
+.map-view { padding: 0; height: 100%; display: flex; flex-direction: column; }
+.map-head { padding: 14px 16px 12px; }
+.map-head h1 { font-size: 26px; margin: 0; }
+.map-head p { margin: 4px 0 0; font-size: 14px; }
+#map { flex: 1; min-height: 260px; background: var(--map-bg); z-index: 0; }
+.map-foot { padding: 10px 16px; font-size: 13.5px; background: var(--paper); }
+.heat-scale { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.heat-scale i { flex: 1; height: 10px; border-radius: 9px; background: linear-gradient(90deg, #6fb583, #e3b34a, #be4536); }
+.spot-pin { display: flex; flex-direction: column; align-items: center; width: 110px; margin-left: -55px; text-align: center; }
+.spot-pin span { background: var(--paper); color: var(--ink); border: 3px solid var(--pin); border-radius: 20px; padding: 3px 10px; font: 700 14px var(--sans); white-space: nowrap; box-shadow: var(--shadow-md); }
+.spot-pin small { font: 700 12px var(--sans); color: #1F1C19; background: rgba(255,253,249,.9); border-radius: 8px; padding: 1px 6px; margin-top: 2px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-dot { width: 18px; height: 18px; border-radius: 50%; background: #2f74c0; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+[data-theme="dark"] .leaflet-tile-pane { filter: brightness(.75) saturate(.8); }
+
+#sheet { position: fixed; inset: 0; z-index: 50; background: rgba(20,15,10,.5); display: flex; align-items: flex-end; justify-content: center; }
+#sheet[hidden] { display: none; }
+#sheet > div { width: 100%; max-width: 620px; background: var(--paper); color: var(--ink); border-radius: 22px 22px 0 0; padding: 20px 16px calc(16px + var(--bot)); display: grid; gap: 10px; }
+#sheet h3 { margin: 0 0 4px; font-size: 18px; }
+button:focus-visible, .cafe-card:focus-visible, .option:focus-visible, .check-card:focus-visible { outline: 3px solid var(--brown-soft); outline-offset: 2px; }
+.option, .check-card { font-family: inherit; color: inherit; text-align: center; }
+.check-card { width: 100%; text-align: left; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
