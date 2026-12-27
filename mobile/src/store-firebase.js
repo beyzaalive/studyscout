@@ -34,6 +34,9 @@ export const store = {
                 (s) => onData("reports", rows(s)), onError),
             onSnapshot(query(c("comments"), orderBy("createdAt", "desc"), limit(300)),
                 (s) => onData("comments", rows(s)), onError),
+            // Cevaplar okunamazsa uygulamanin kalani calismaya devam etsin
+            onSnapshot(query(c("answers"), orderBy("at", "desc"), limit(400)),
+                (s) => onData("answers", rows(s)), (e) => console.error("answers", e)),
             onSnapshot(query(c("presence"), where("lastSeen", ">", new Date(Date.now() - 10 * 60000))),
                 (s) => onData("presence", rows(s)), onError)
         ];
@@ -88,6 +91,15 @@ export const store = {
         await setDoc(doc(db, "checkins", uid), { cafeId, bssid, at: serverTimestamp() });
         await setDoc(doc(db, "presence", await this._key(uid)), { cafeId, lastSeen: serverTimestamp() });
         return cafeId;
+    },
+
+    /** Wi-Fi yoksa: konumla dogrulama. Sadece bildirim ya da cevap gonderilirken yazilir. */
+    checkInNear: (cafeId, p) => setDoc(doc(db, "checkins", auth.currentUser.uid),
+        { cafeId, lat: p.lat, lng: p.lng, at: serverTimestamp() }),
+
+    async answer(commentId, cafeId, value) {
+        const key = await this._key(auth.currentUser.uid);
+        await setDoc(doc(db, "answers", commentId + "_" + key), { commentId, cafeId, value, at: serverTimestamp() });
     },
 
     async leave() {

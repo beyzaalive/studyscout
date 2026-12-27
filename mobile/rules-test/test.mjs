@@ -77,6 +77,32 @@ await T("yonetici engeller", ok(setDoc(doc(adm, "blocked/ann"), { name: "ann", a
 await T("yonetici kendini engellemez", no(setDoc(doc(adm, "blocked/adm"), { name: "a", at: now() })));
 await T("HW05: kendi hesabi", ok(setDoc(doc(bob, "users/bob"), { name: "b" })));
 await T("HW05: baskasinin hesabi kapali", no(getDoc(doc(bob, "users/ann"))));
+// Konumla dogrulama (mekan 1,1 noktasinda; 0.0005 derece = yaklasik 55 m)
+const cem = as("cem"), key = "c".repeat(36);
+const loc = (x = {}) => ({ cafeId: "c1", lat: 1.0005, lng: 1, at: now(), ...x });
+await T("uzaktan konumla dogrulama yok", no(setDoc(doc(cem, "checkins/cem"), loc({ lat: 1.002 }))));
+await T("101-120 m de gecmez", no(setDoc(doc(cem, "checkins/cem"), loc({ lat: 1.001 }))));
+await T("koordinatsiz dogrulama yok", no(setDoc(doc(cem, "checkins/cem"), { cafeId: "c1", at: now() })));
+await T("engelli konumla dogrulanamaz", no(setDoc(doc(as("bad"), "checkins/bad"), loc())));
+await T("yakindan konumla dogrulama", ok(setDoc(doc(cem, "checkins/cem"), loc())));
+await T("konumla dogrulanan bildirir", ok(setDoc(doc(cem, "reports/r20"), rep("cem"))));
+await T("konumla baska mekana bildirim yok", no(setDoc(doc(cem, "reports/r21"), rep("cem", { cafeId: "c2" }))));
+await T("cem gizli numara", ok(setDoc(doc(cem, "presenceKeys/cem"), { key })));
+await T("konumla dogrulanan isi haritasinda sayilmaz", no(setDoc(doc(cem, "presence/" + key), { cafeId: "c1", lastSeen: now() })));
+// Soru-cevap
+const ans = (x = {}) => ({ commentId: "q1", cafeId: "c1", value: "yes", at: now(), ...x });
+await T("mekanda olmadan soru sorulur", ok(setDoc(doc(bob, "comments/q1"), com("bob", { question: true }))));
+await T("anonim yorum", ok(setDoc(doc(bob, "comments/m5"), com("bob", { name: "Anonim", question: false }))));
+await T("question sadece evet/hayir olur", no(setDoc(doc(bob, "comments/q2"), com("bob", { question: "x" }))));
+await T("mekandaki cevaplar", ok(setDoc(doc(cem, "answers/q1_" + key), ans())));
+await T("cevabini degistirir", ok(setDoc(doc(cem, "answers/q1_" + key), ans({ value: "no" }))));
+await T("ikinci cevap yok", no(setDoc(doc(cem, "answers/q1_baska"), ans())));
+await T("uydurma cevap yok", no(setDoc(doc(cem, "answers/q1_" + key), ans({ value: "belki" }))));
+await T("cevapta hesap yazilmaz", no(setDoc(doc(cem, "answers/q1_" + key), ans({ uid: "cem" }))));
+await T("soru olmayan yorum cevaplanmaz", no(setDoc(doc(cem, "answers/m5_" + key), ans({ commentId: "m5" }))));
+await T("bob gizli numara", ok(setDoc(doc(bob, "presenceKeys/bob"), { key: "b".repeat(36) })));
+await T("mekanda olmayan cevaplayamaz", no(setDoc(doc(bob, "answers/q1_" + "b".repeat(36)), ans())));
+await T("herkes cevaplari okur", ok(getDocs(query(collection(as(null), "answers"), orderBy("at", "desc"), limit(400)))));
 console.log(`${n - bad}/${n} gecti`);
 await env.cleanup();
 process.exit(bad ? 1 : 0);

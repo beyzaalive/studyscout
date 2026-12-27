@@ -17,15 +17,17 @@ const data = {
         R(0, 260, "full", "high", "warm", "few", "Mert A."), R(0, 380, "medium", "low", "comfortable", "yes", "Ada T.")],
     comments: [
         { id: id(), cafeId: "c0", uid: "u-e", name: "Elif K.", text: "Cam kenarındaki prizler çalışmıyor, arka masalar iyi.", createdAt: ago(9), hidden: false },
-        { id: id(), cafeId: "c1", uid: "u-h", name: "Huriye", text: "Masalar birleşiyor, 20 kişi rahat sığdık.", createdAt: ago(300), hidden: false }],
+        { id: id(), cafeId: "c1", uid: "u-h", name: "Huriye", text: "Masalar birleşiyor, 20 kişi rahat sığdık.", createdAt: ago(300), hidden: false },
+        { id: "q0", cafeId: "c0", uid: "u-h", name: "Huriye", text: "20 kişilik yer var mı?", question: true, createdAt: ago(6), hidden: false }],
     presence: [[0, 2], [1, 9], [2, 4], [5, 7]].flatMap(([c, k]) =>
         Array.from({ length: k }, () => ({ id: id(), cafeId: "c" + c, lastSeen: ago(1) }))),
+    answers: [],
     flags: [], blocked: [], aps: [{ id: "aa:bb:cc:00:00:01", cafeId: "c0" }]
 };
 data.flags.push({ id: "f1", kind: "reports", targetId: data.reports[4].id, uid: "z", reason: "false", at: ago(3) });
 
 let user = null, onUserCb = () => {}, pub = () => {}, adm = () => {};
-const PUB = ["cafes", "reports", "comments", "presence"];
+const PUB = ["cafes", "reports", "comments", "presence", "answers"];
 const emit = (k) => (PUB.includes(k) ? pub : adm)(k, data[k].slice());
 const drop = (k, f) => { data[k] = data[k].filter((x) => !f(x)); emit(k); };
 const set = (k, i, patch) => { data[k] = data[k].map((x) => (x.id === i ? { ...x, ...patch } : x)); emit(k); };
@@ -45,6 +47,12 @@ export const store = {
         data.presence = data.presence.filter((p) => p.id !== "mine");
         data.presence.push({ id: "mine", cafeId: ap.cafeId, lastSeen: Date.now() }); emit("presence");
         return ap.cafeId;
+    },
+    fakePosition: null,
+    async checkInNear() {},
+    async answer(commentId, cafeId, value) {
+        data.answers = data.answers.filter((a) => a.id !== commentId + "_me").concat({ id: commentId + "_me", commentId, cafeId, value, at: Date.now() });
+        emit("answers");
     },
     async leave() { drop("presence", (p) => p.id === "mine"); },
     async addReport(r) { data.reports.unshift({ ...r, id: id(), uid: "me", hidden: false, createdAt: Date.now() }); emit("reports"); },

@@ -15,6 +15,16 @@ service cloud.firestore {
       let c = get(/databases/$(database)/documents/checkins/$(me())).data;
       return c.cafeId == cafeId && c.at > request.time - duration.value(10, 'm');
     }
+    // Isi haritasi sadece Wi-Fi'a bagli olanlari sayar, konumla dogrulananlari degil
+    function viaWifi() {
+      return 'bssid' in get(/databases/$(database)/documents/checkins/$(me())).data;
+    }
+    // Konumla dogrulama: mekana en fazla 100 metre
+    function nearCafe(d) {
+      let c = get(/databases/$(database)/documents/cafes/$(d.cafeId)).data;
+      return d.lat is number && d.lng is number
+        && latlng.value(d.lat, d.lng).distance(latlng.value(c.lat, c.lng)) <= 100;
+    }
     function oneOf(d, field, values) {
       return d.get(field, null) == null || d[field] in values;
     }
@@ -76,10 +86,12 @@ service cloud.firestore {
     match /checkins/{userId} {
       allow get, delete: if signedIn() && me() == userId;
       allow create, update: if allowed() && me() == userId
-        && request.resource.data.keys().hasOnly(['cafeId', 'bssid', 'at'])
         && request.resource.data.at == request.time
-        && get(/databases/$(database)/documents/aps/$(request.resource.data.bssid)).data.cafeId
-             == request.resource.data.cafeId;
+        && ((request.resource.data.keys().hasOnly(['cafeId', 'bssid', 'at'])
+              && get(/databases/$(database)/documents/aps/$(request.resource.data.bssid)).data.cafeId
+                   == request.resource.data.cafeId)
+            || (request.resource.data.keys().hasOnly(['cafeId', 'lat', 'lng', 'at'])
+              && nearCafe(request.resource.data)));
     }
 
     // Kisiye ozel gizli numara: haritadaki sayim hesaba baglanamasin
@@ -95,7 +107,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/presenceKeys/$(me())).data.key == key
         && request.resource.data.keys().hasOnly(['cafeId', 'lastSeen'])
         && request.resource.data.lastSeen == request.time
-        && isAt(request.resource.data.cafeId);
+        && isAt(request.resource.data.cafeId) && viaWifi();
       allow delete: if signedIn()
         && get(/databases/$(database)/documents/presenceKeys/$(me())).data.key == key;
     }
@@ -121,7 +133,8 @@ service cloud.firestore {
     match /comments/{commentId} {
       allow read: if true;
       allow create: if allowed()
-        && request.resource.data.keys().hasOnly(['cafeId', 'uid', 'name', 'text', 'createdAt', 'hidden'])
+        && request.resource.data.keys().hasOnly(['cafeId', 'uid', 'name', 'text', 'createdAt', 'hidden', 'question'])
+        && request.resource.data.get('question', false) is bool
         && request.resource.data.uid == me()
         && request.resource.data.name is string && request.resource.data.name.size() <= 60
         && request.resource.data.text is string
@@ -131,6 +144,24 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/cafes/$(request.resource.data.cafeId));
       allow update: if onlyModerates();
       allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // Sorulara evet / hayir: sadece o an mekanda olan, kisi basina tek cevap.
+    // Belge adinda hesap degil gizli numara var, kimin cevapladigi gorunmez.
+    match /answers/{answerId} {
+      allow read: if true;
+      allow create, update: if allowed()
+        && request.resource.data.keys().hasOnly(['commentId', 'cafeId', 'value', 'at'])
+        && answerId == request.resource.data.commentId + '_'
+             + get(/databases/$(database)/documents/presenceKeys/$(me())).data.key
+        && request.resource.data.value in ['yes', 'no']
+        && request.resource.data.at == request.time
+        && answerable(request.resource.data)
+        && isAt(request.resource.data.cafeId);
+    }
+    function answerable(d) {
+      let q = get(/databases/$(database)/documents/comments/$(d.commentId)).data;
+      return q.get('question', false) == true && q.hidden == false && q.cafeId == d.cafeId;
     }
 
     // Kisi basina, icerik basina tek sikayet

@@ -6,7 +6,7 @@ import "leaflet.heat";
 import "leaflet/dist/leaflet.css";
 import { I18N } from "./i18n.js";
 import { App } from "./app.js";
-import { TTL_MIN, METRICS, VALUES } from "./core.js";
+import { TTL_MIN, METRICS, VALUES, tally } from "./core.js";
 
 const t = (k, v) => I18N.t(k, v);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -81,8 +81,12 @@ function gate() {
     const box = (cls, icon, title, body, action = "") =>
         `<div class="gate ${cls}"><span class="gate-icon">${icon}</span><div><b>${title}</b>${body}${action ? `<br>${action}` : ""}</div></div>`;
     if (!App.user) return { ok: false, html: box("block", "🔒", t("gateLogin"), t("gateLoginBody"), btn("signin", t("signIn"))) };
-    const { cafeId, reason } = App.here, c = cafeId && App.cafe(cafeId);
+    const { cafeId, reason, via, options } = App.here, c = cafeId && App.cafe(cafeId);
+    if (c && via === "near") return { ok: true, html: box("ok", "📍", esc(t("gateNear", { name: c.name })), t("gateNearBody", { ttl: TTL_MIN })) +
+        (options.length > 1 ? `<div class="form-group"><h3>${t("whichSpot")}</h3><div class="filter-chips" style="flex-wrap:wrap">${options.map((id) => App.cafe(id)).filter(Boolean).map((o) =>
+            `<button type="button" class="chip${o.id === cafeId ? " active" : ""}" aria-pressed="${o.id === cafeId}" data-act="pickhere" data-id="${o.id}">${esc(o.name)}</button>`).join("")}</div></div>` : "") };
     if (c) return { ok: true, html: box("ok", "✅", esc(t("gateOk", { name: c.name })), t("gateOkBody2", { ttl: TTL_MIN })) };
+    if (App.checking) return { ok: false, html: box("", "📍", t("gateChecking"), t("gateCheckingBody")) };
     const known = ["web", "permission", "location_off", "no_wifi", "blocked"].includes(reason);
     const again = reason === "web" || reason === "blocked" ? "" : btn("check", t("checkAgain"), "ghost");
     return { ok: false, html: known ? box("block", "📶", t("gate_" + reason), t("gate_" + reason + "Body"), again)
@@ -90,6 +94,20 @@ function gate() {
 }
 
 const flagBtn = (kind, x) => App.user && x.uid === App.user.uid ? "" : `<button type="button" class="button link" data-act="flag" data-kind="${kind}" data-id="${x.id}">${t("flag")}</button>`;
+const checkCard = (act, on, title, note) => `<button type="button" class="check-card${on ? " checked" : ""}" role="checkbox" aria-checked="${on}" data-act="${act}"><span class="check-box">✓</span><span class="check-text"><b>${title}</b><small>${note}</small></span></button>`;
+/* Sorunun cevaplari; mekandaysan evet / hayir dugmeleri */
+function answerBox(x) {
+    const n = tally(App.data.answers, x.id), mine = App.user && x.uid === App.user.uid;
+    const sum = n.last ? `<div class="feed-chips"><span class="status-chip chip-low">👍 ${t("yes")} ${n.yes}</span><span class="status-chip chip-high">👎 ${t("no")} ${n.no}</span></div><p class="muted">${t("lastAnswer", { time: I18N.ago(App.age({ createdAt: n.last })) })}</p>`
+        : `<p class="muted">${t("noAnswers")}</p>`;
+    const ask = mine || !canPost() ? "" : App.isHere(x.cafeId)
+        ? `<div class="row-actions">${[["yes", "👍"], ["no", "👎"]].map(([v, i]) => btn("answer", i + " " + t(v), "ghost small", `data-id="${x.id}" data-cafe="${x.cafeId}" data-v="${v}"`)).join("")}</div>`
+        : `<p class="muted">${t("onlyThereAnswers")}</p>`;
+    return sum + ask;
+}
+const commentItem = (x) => x.hidden ? removed(x) : `<div class="feed-item"><div class="avatar">${x.question ? "❓" : esc(initials(x.name))}</div>
+    <div class="feed-body"><div class="feed-head"><b>${esc(x.name)}</b><time>${I18N.ago(App.age(x))}</time></div><p class="feed-text">${esc(x.text)}</p>${x.question ? answerBox(x) : ""}
+    ${App.user && x.uid === App.user.uid ? `<button type="button" class="button link" data-act="delcomment" data-id="${x.id}">${t("delete")}</button>` : flagBtn("comments", x)}</div></div>`;
 const removed = (x) => `<div class="feed-item removed"><div class="feed-body">🚫 ${t("hiddenByAdmin", { reason: t("reason_" + ((x.moderation || {}).reason || "spam")) })} · ${I18N.ago(App.age(x))}</div></div>`;
 
 let bigMap = null, homeMap = null;
@@ -206,7 +224,7 @@ export const Views = {
         const back = `<button type="button" class="back-link" data-act="go" data-to="home">${t("back")}</button>`;
         if (!c) return wrap(back + `<div class="empty-state">${t("loading")}</div>`);
         const s = c.status, occ = s.occupancy;
-        const here = App.here.cafeId === c.id;
+        const here = App.isHere(c.id);
         const reports = App.reportsOf(id).slice(0, 10);
         const comments = App.data.comments.filter((x) => x.cafeId === id);
         const time = (d) => d.known ? t("updatedAgo", { time: I18N.ago(d.ageMin) }) : t("noValidReport", { ttl: TTL_MIN });
@@ -226,16 +244,15 @@ export const Views = {
                     <div class="panel"><p class="panel-label">👥 ${t("occupancy")}</p><p class="panel-number">${occ.pct != null ? t("percentFull", { n: occ.pct }) : "—"}</p>${track(occ.pct)}
                         <p class="panel-note">${occ.known ? I18N.note("occupancy", occ.value) : t("noDataNote")}</p><p class="panel-time">${time(occ)}</p>${agree(occ)}</div>
                     <div class="panel-row">${["noise", "temperature", "outlets"].map(panel).join("")}</div>
-                    ${here ? btn("go", t("updateThisCafe"), "block", 'data-to="report"') : btn("go", t(App.user ? "lockedNotHere" : "lockedNeedLogin"), "block ghost", 'data-to="report"')}
+                    ${here ? btn("go", t("updateThisCafe"), "block", `data-to="report"`) : btn("go", t(App.user ? "lockedNotHere" : "lockedNeedLogin"), "block ghost", 'data-to="report"')}
                 </div></div>
 
             ${heading("commentsEyebrow", "commentsTitle")}
-            ${canPost() ? `<form class="form-card" style="margin-bottom:12px"><textarea class="field" data-bind="comment" maxlength="280" aria-label="${t("commentSend")}" placeholder="${t("commentPlaceholder")}">${esc(App.commentDraft)}</textarea>
-                <div class="row-actions">${btn("comment", t("commentSend"), "", `data-id="${c.id}"`)}</div></form>`
+            ${canPost() ? `<form class="form-card" style="margin-bottom:12px"><textarea class="field" data-bind="comment" maxlength="280" aria-label="${t("commentSend")}" placeholder="${t(App.commentAsk ? "askPlaceholder" : "commentPlaceholder")}">${esc(App.commentDraft)}</textarea>
+                ${checkCard("commentask", App.commentAsk, t("askToggle"), t("askNote"))}${checkCard("commentanon", App.commentAnon, t("anonymous"), t("anonCommentNote"))}
+                <div class="row-actions">${btn("comment", t(App.commentAsk ? "askSend" : "commentSend"), "", `data-id="${c.id}"`)}</div></form>`
                 : App.user ? "" : btn("signin", t("commentLogin"), "block ghost")}
-            <div class="feed" style="margin-top:12px">${comments.length ? comments.map((x) => x.hidden ? removed(x) : `<div class="feed-item"><div class="avatar">${esc(initials(x.name))}</div>
-                <div class="feed-body"><div class="feed-head"><b>${esc(x.name)}</b><time>${I18N.ago(App.age(x))}</time></div><p class="feed-text">${esc(x.text)}</p>
-                ${App.user && x.uid === App.user.uid ? `<button type="button" class="button link" data-act="delcomment" data-id="${x.id}">${t("delete")}</button>` : flagBtn("comments", x)}</div></div>`).join("") : `<div class="empty-state">${t("noComments")}</div>`}</div>
+            <div class="feed" style="margin-top:12px">${comments.length ? comments.map(commentItem).join("") : `<div class="empty-state">${t("noComments")}</div>`}</div>
 
             ${heading("recentReportsEyebrow", "recentReportsTitle", t("recentReportsDesc", { ttl: TTL_MIN }))}
             <div class="feed">${reports.length ? reports.map((r) => r.hidden ? removed(r) : `<div class="feed-item${App.valid(r) ? "" : " expired"}"><div class="avatar">${esc(initials(r.name))}</div>
@@ -252,12 +269,14 @@ export const Views = {
         const g = gate(), d = App.draft;
         const q = { occupancy: "howCrowded", noise: "howLoud", temperature: "howTemp", outlets: "howOutlets" };
         const any = METRICS.some((m) => d[m]);
+        const open = g.ok ? App.data.comments.filter((x) => x.question && !x.hidden && x.cafeId === App.here.cafeId && App.age(x) < 1440 && x.uid !== App.user.uid).slice(0, 5) : [];
         return wrap(`${eyebrow("reportEyebrow")}<h1 class="page-title">${t("reportTitle")}</h1><p class="page-subtitle">${t("reportSubtitle")}</p>
             <div class="form-card" style="margin-top:16px">${g.html}
             ${g.ok ? METRICS.map((m) => `<div class="form-group"><h3>${t(q[m])}</h3><div class="option-grid">${VALUES[m].map((v) =>
                 `<button type="button" class="option${d[m] === v ? " selected" : ""}" aria-pressed="${d[m] === v}" data-act="pick" data-m="${m}" data-v="${v}"><span>${META[m][v][1]}</span>${I18N.value(m, v)}</button>`).join("")}</div></div>`).join("") +
-                `<button type="button" class="check-card${d.anon ? " checked" : ""}" role="checkbox" aria-checked="${d.anon}" data-act="anon"><span class="check-box">✓</span><span class="check-text"><b>${t("anonymous")}</b><small>${t("anonymousNote")}</small></span></button>
+                `${checkCard("anon", d.anon, t("anonymous"), t("anonymousNote"))}
                 ${btn("share", t("shareUpdate"), "block", any ? "" : "disabled")}` : ""}</div>
+            ${open.length ? heading(null, "openQuestions") + `<div class="feed">${open.map(commentItem).join("")}</div>` : ""}
             <div class="form-card" style="margin-top:14px"><h3 style="margin:0 0 6px">${t("privacyTitle")}</h3><p class="section-description" style="margin:0">${t("privacyBody")}</p></div>`);
     },
 
@@ -280,7 +299,7 @@ export const Views = {
         const groups = {};
         D.flags.forEach((f) => { (groups[f.targetId] = groups[f.targetId] || []).push(f); });
         const modButtons = (kind, x) => (x.hidden ? btn("restore", t("restore"), "ghost small", `data-kind="${kind}" data-id="${x.id}"`) : btn("hide", t("hide"), "ghost small", `data-kind="${kind}" data-id="${x.id}"`)) +
-            (x.uid === App.user.uid || D.blocked.some((b) => b.id === x.uid) ? "" : btn("block", t("block"), "ghost small", `data-uid="${esc(x.uid)}" data-name="${esc(x.name)}"`));
+            (x.uid === App.user.uid ? "" : btn("block", t("block"), "ghost small", `data-uid="${esc(x.uid)}" data-name="${esc(x.name)}"`));
         const body = (kind, x) => kind === "comments" ? `<p class="feed-text">${esc(x.text)}</p>` : `<div class="feed-chips">${chipsOf(x)}</div>`;
         const flagged = Object.entries(groups).map(([id, fs]) => {
             const kind = fs[0].kind, x = (D[kind] || []).find((r) => r.id === id);

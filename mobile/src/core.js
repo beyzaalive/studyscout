@@ -2,6 +2,7 @@
 
 export const TTL_MIN = 90;          // bir bildirim kac dakika gecerli
 export const PRESENCE_MIN = 10;     // Wi-Fi baglantisi kac dakika "burada" sayilir
+export const NEAR_M = 100;           // konumla dogrulama yaricapi (firestore.rules ile ayni)
 export const METRICS = ["occupancy", "noise", "temperature", "outlets"];
 export const VALUES = {
     occupancy: ["empty", "medium", "full"],
@@ -109,6 +110,20 @@ export function trendOf(reports) {
     return Array.from({ length: 17 }, (_, i) => i + 7).map((hour) => ({
         hour, pct: b[hour] ? Math.round(b[hour].reduce((x, y) => x + y, 0) / b[hour].length) : null
     }));
+}
+
+/** Konuma gore icinde bulunulabilecek mekanlar, en yakini once. Konum kabaysa bos. */
+export function nearbyCafes(cafes, p) {
+    if (!p || p.accuracy > 150) return [];
+    return cafes.filter((c) => c.visible !== false && !c.closed && haversine(p, c) <= NEAR_M)
+        .sort((a, b) => haversine(p, a) - haversine(p, b));
+}
+
+/** Bir sorunun cevaplari: { yes, no, last } */
+export function tally(answers, commentId) {
+    const a = answers.filter((x) => x.commentId === commentId);
+    return { yes: a.filter((x) => x.value === "yes").length, no: a.filter((x) => x.value === "no").length,
+        last: a.length ? Math.max(...a.map((x) => x.at)) : null };
 }
 
 /* Mekan basina, son PRESENCE_MIN dakikada Wi-Fi'a bagli gorunen kisi sayisi */

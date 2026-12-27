@@ -2,7 +2,7 @@
    StudyScout mobil: uygulama cekirdegi
    ========================================================== */
 import { I18N } from "./i18n.js";
-import { buildCafes, trendOf, isValid, ageMin, PRESENCE_MIN } from "./core.js";
+import { buildCafes, trendOf, isValid, ageMin, nearbyCafes, PRESENCE_MIN } from "./core.js";
 import { currentWifi, currentPosition } from "./native.js";
 import { Views } from "./views.js";
 import { MUGLA_CAFES } from "./mugla-cafes.js";
@@ -19,14 +19,15 @@ const prefs = {
 
 export const App = {
     store,
-    data: { cafes: [], reports: [], comments: [], presence: [], flags: [], blocked: [], aps: [] },
+    data: { cafes: [], reports: [], comments: [], presence: [], answers: [], flags: [], blocked: [], aps: [] },
     loaded: false, error: false,
     user: null, position: null,
-    here: { cafeId: null, reason: null },       // Wi-Fi ile dogrulanan mekan
+    // Bulunulan mekan. via: wifi | near (konum). options: konuma gore olabilecek mekanlar
+    here: { cafeId: null, reason: null, via: null, options: [] }, checking: false,
     lang: prefs.get("lang", "tr"), theme: prefs.get("theme", "light"),
     favorites: prefs.get("favs", []),
     view: "home", params: {}, filter: "all", search: "",
-    draft: null, commentDraft: "", spotDraft: {},
+    draft: null, commentDraft: "", commentAnon: false, commentAsk: false, spotDraft: {},
     dirty: false,
 
     boot() {
@@ -39,7 +40,7 @@ export const App = {
             this.user = u;
             if (this._stopAdmin) { this._stopAdmin(); this._stopAdmin = null; }
             if (u && u.isAdmin) this._stopAdmin = store.watchAdmin((k, v) => { this.data[k] = v; this.changed(); }, console.error);
-            if (!u) this.here = { cafeId: null, reason: null };
+            if (!u) this.here = { cafeId: null, reason: null, via: null, options: [] };
             else this.checkHere(false);
             this.changed(true);
         });
@@ -92,28 +93,42 @@ export const App = {
     /* ---- mekanda miyim? ---- */
     async checkHere(ask) {
         if (!this.user) return;
-        if (this.user.isBlocked) { this.here = { cafeId: null, reason: "blocked" }; return this.changed(); }
-        const w = store.demo ? { ok: true, bssid: store.fakeWifi } : await currentWifi(ask);
-        const before = this.here.cafeId;
-        if (!w.ok) this.here = { cafeId: null, reason: w.reason };
-        else {
+        const none = (reason) => ({ cafeId: null, reason, via: null, options: [] });
+        if (this.user.isBlocked) { this.here = none("blocked"); return this.changed(); }
+        if (ask) { this.checking = true; this.changed(); }
+        const old = this.here;
+        const w = !store.demo ? await currentWifi(ask) : store.fakeWifi ? { ok: true, bssid: store.fakeWifi } : { ok: false, reason: "no_wifi" };
+        let next = none(w.ok ? "not_listed" : w.reason);
+        if (w.ok) {
             try {
                 const id = await store.checkIn(w.bssid);
-                this.here = { cafeId: id, reason: id ? null : "not_listed" };
-            } catch (e) { console.error("checkin", e); this.here = { cafeId: null, reason: "not_listed" }; }
+                if (id) next = { cafeId: id, reason: null, via: "wifi", options: [] };
+            } catch (e) { console.error("checkin", e); }
         }
-        if (before && !this.here.cafeId) store.leave().catch(() => {});
-        if (this.here.cafeId && !this.draft.touched) this.draft.cafeId = this.here.cafeId;
+        if (!next.cafeId && w.reason !== "permission" && w.reason !== "location_off") {      // Wi-Fi olmadi: konuma bak
+            const p = store.demo ? store.fakePosition : await currentPosition();
+            if (p) this.position = p;
+            const options = nearbyCafes(this.data.cafes, p).map((c) => c.id);
+            if (options.length) next = { cafeId: options.includes(old.cafeId) ? old.cafeId : options[0], reason: null, via: "near", options };
+        }
+        if (!this.user) { this.checking = false; return; }      // bu arada cikis yapildi
+        this.here = next; this.checking = false;
+        if (old.via === "wifi" && next.via !== "wifi") store.leave().catch(() => {});
+        // Baska mekana gecildiyse eski mekan icin yapilan secimler gecersiz
+        if (next.cafeId && this.draft.cafeId !== next.cafeId) this.resetDraft();
         this.changed();
     },
+    isHere(id) { return !!id && (this.here.cafeId === id || this.here.options.includes(id)); },
+    /** Konumla dogrulandiysa kaydi gonderim aninda yaz (Wi-Fi'da checkIn zaten yazdi). */
+    async confirmHere(id) { if (this.here.via === "near") await store.checkInNear(id, this.position); },
 
     /* ---- ekran ---- */
-    resetDraft() { this.draft = { cafeId: this.here.cafeId, anon: false, touched: false }; },
+    resetDraft() { this.draft = { cafeId: this.here.cafeId, anon: false }; },
 
     go(view, params, fromHistory) {
         if (!fromHistory && (view !== this.view || (params || {}).id !== this.params.id)) history.pushState({ v: view, p: params || {} }, "");
         this.view = view; this.params = params || {};
-        this.commentDraft = "";
+        this.commentDraft = ""; this.commentAnon = false; this.commentAsk = false;
         this.render();
         document.getElementById("viewport").scrollTop = 0;
         if (view === "report" && this.user) this.checkHere(true);
@@ -208,7 +223,6 @@ export const App = {
             this.search = el.value;
             document.getElementById("results").innerHTML = Views.results();
         } else if (k === "comment") this.commentDraft = el.value;
-        else if (k === "cafe") { this.draft.cafeId = el.value; this.draft.touched = true; el.blur(); this.render(); }
         else if (k.startsWith("spot.")) this.spotDraft[k.slice(5)] = el.value;
     },
 
@@ -252,9 +266,12 @@ export const App = {
 
         /* bildirim */
         pick(d) {
-            this.draft.touched = true;
             this.draft[d.m] = this.draft[d.m] === d.v ? undefined : d.v;
             this.render();
+        },
+        pickhere(d) {                                          // yan yana kafeler: hangisindeyim?
+            if (d.id === this.here.cafeId || !this.isHere(d.id)) return;
+            this.here = { ...this.here, cafeId: d.id }; this.resetDraft(); this.render();
         },
         anon() { this.draft.anon = !this.draft.anon; this.render(); },
         async share() {
@@ -262,10 +279,10 @@ export const App = {
             ["occupancy", "noise", "temperature", "outlets"].forEach((k) => { if (r[k]) m[k] = r[k]; });
             if (!Object.keys(m).length) return this.toast(I18N.t("pickOne"));
             await this.checkHere(true);                       // gonderirken bir daha dogrula
-            if (this.here.cafeId !== r.cafeId) return this.toast(I18N.t("gateNotHere"));
+            if (this.here.cafeId !== r.cafeId) return this.toast(I18N.t(this.here.cafeId ? "toastSpotChanged" : "gateNotHere"));
             const cafeId = r.cafeId;
             const name = r.anon ? I18N.t("anonName") : this.displayName();
-            if (await this.run(() => store.addReport({ cafeId, name, ...m }), "toastLive")) {
+            if (await this.run(async () => { await this.confirmHere(cafeId); await store.addReport({ cafeId, name, ...m }); }, "toastLive")) {
                 this.resetDraft(); this.go("detail", { id: cafeId });
             }
         },
@@ -274,9 +291,18 @@ export const App = {
         async comment(d) {
             const text = this.commentDraft.trim();
             if (!text) return;
-            if (await this.run(() => store.addComment({ cafeId: d.id, name: this.displayName(), text: text.slice(0, 280) }), "toastCommentAdded")) {
-                this.commentDraft = ""; this.changed(true);
+            const c = { cafeId: d.id, name: this.commentAnon ? I18N.t("anonName") : this.displayName(), text: text.slice(0, 280) };
+            if (this.commentAsk) c.question = true;
+            if (await this.run(() => store.addComment(c), this.commentAsk ? "toastAsked" : "toastCommentAdded")) {
+                this.commentDraft = ""; this.commentAsk = false; this.changed(true);
             }
+        },
+        commentanon() { this.commentAnon = !this.commentAnon; this.render(); },
+        commentask() { this.commentAsk = !this.commentAsk; this.render(); },
+        async answer(d) {
+            await this.checkHere(true);
+            if (!this.isHere(d.cafe)) return this.toast(I18N.t("onlyThereAnswers"));
+            await this.run(async () => { await this.confirmHere(d.cafe); await store.answer(d.id, d.cafe, d.v); }, "toastAnswered");
         },
         async delcomment(d) {
             if (await this.confirm(I18N.t("confirmDeleteComment"), I18N.t("delete"))) this.run(() => store.deleteComment(d.id), "toastCommentDeleted");
