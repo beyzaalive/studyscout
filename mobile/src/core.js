@@ -75,6 +75,7 @@ export function statusOf(reports, now) {
 
 export function isOpenAt(cafe, date) {
     if (cafe.closed) return false;
+    if (cafe.openHour == null) return true;             // saati bilinmiyor: kapali sayma
     const h = date.getHours(), o = cafe.openHour, c = cafe.closeHour;
     if (o === c || (o === 0 && c === 24)) return true;
     return o < c ? h >= o && h < c : h >= o || h < c;   // gece yarisini gecenler de dogru

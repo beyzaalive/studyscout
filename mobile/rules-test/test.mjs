@@ -71,6 +71,7 @@ await T("kullanici Wi-Fi kaydedemez", no(setDoc(doc(ann, "aps/ap2"), { cafeId: "
 await T("yonetici Wi-Fi kaydeder", ok(setDoc(doc(adm, "aps/ap2"), { cafeId: "c2" })));
 await T("kullanici mekan ekleyemez", no(setDoc(doc(ann, "cafes/c9"), cafe)));
 await T("yonetici mekan ekler", ok(setDoc(doc(adm, "cafes/c9"), cafe)));
+await T("saati bilinmeyen mekan eklenir", ok(setDoc(doc(adm, "cafes/osm-1"), (({ openHour, closeHour, ...c }) => c)(cafe))));
 await T("yonetici mekani kapatir", ok(updateDoc(doc(adm, "cafes/c9"), { closed: true })));
 await T("yonetici engeller", ok(setDoc(doc(adm, "blocked/ann"), { name: "ann", at: now() })));
 await T("yonetici kendini engellemez", no(setDoc(doc(adm, "blocked/adm"), { name: "a", at: now() })));

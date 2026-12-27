@@ -55,6 +55,7 @@ export const store = {
     async clearFlags(ids) { drop("flags", (f) => ids.includes(f.id)); },
     async block(uid, name) { data.blocked.push({ id: uid, name }); emit("blocked"); },
     async unblock(uid) { drop("blocked", (b) => b.id === uid); },
+    async addCafes(list) { list.forEach((c) => data.cafes.push({ ...c.data, id: c.id })); emit("cafes"); },
     async addCafe(c) { data.cafes.push({ ...c, id: id() }); emit("cafes"); },
     async updateCafe(i, patch) { set("cafes", i, patch); },
     async apOwner(b) { const a = data.aps.find((x) => x.id === b); return a ? a.cafeId : null; },

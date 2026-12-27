@@ -127,6 +127,7 @@ export const store = {
     block: (uid, name) => setDoc(doc(db, "blocked", uid), { name, at: serverTimestamp() }),
     unblock: (uid) => deleteDoc(doc(db, "blocked", uid)),
     addCafe: (c) => addDoc(collection(db, "cafes"), c),
+    addCafes: (list) => Promise.all(list.map((c) => setDoc(doc(db, "cafes", c.id), c.data))),
     updateCafe: (id, patch) => updateDoc(doc(db, "cafes", id), patch),
     async apOwner(bssid) {
         const s = await getDoc(doc(db, "aps", bssid));

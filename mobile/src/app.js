@@ -5,6 +5,7 @@ import { I18N } from "./i18n.js";
 import { buildCafes, trendOf, isValid, ageMin, PRESENCE_MIN } from "./core.js";
 import { currentWifi, currentPosition } from "./native.js";
 import { Views } from "./views.js";
+import { MUGLA_CAFES } from "./mugla-cafes.js";
 import { store as memory } from "./store-memory.js";
 import { store as firebase } from "./store-firebase.js";
 
@@ -79,6 +80,8 @@ export const App = {
         const list = buildCafes(this.data, this.position, this.favorites, Date.now());
         return all ? list : list.filter((c) => c.visible !== false && !c.closed);
     },
+    /** Hazir listeden henuz eklenmemis olanlar */
+    missingCafes() { return MUGLA_CAFES.filter((m) => !this.data.cafes.some((c) => c.id === m.id)); },
     cafe(id) { return this.cafes(true).find((c) => c.id === id); },
     reportsOf(id) { return this.data.reports.filter((r) => r.cafeId === id); },
     trend(id) { return trendOf(this.reportsOf(id)); },
@@ -131,8 +134,10 @@ export const App = {
         if (this.view === "map" && host.querySelector("#map")) Views.mapUpdate();   // haritayi bastan kurma
         else {
             Views.mapDestroy();
+            if (this.view !== "home") Views.homeMapDestroy();
             host.innerHTML = Views[this.view](this.params);
             if (this.view === "map") Views.mapMount();
+            if (this.view === "home") Views.homeMapMount();
         }
         host.scrollTop = top;
         const c2 = host.querySelector(".filter-chips");
@@ -333,6 +338,10 @@ export const App = {
                 name, areaTr: area, areaEn: (s.areaEn || "").trim() || area, emoji: (s.emoji || "").trim() || "☕",
                 lat, lng, openHour: hour(s.open, 8), closeHour: hour(s.close, 23), visible: true, closed: false
             }), "toastSpotAdded")) { this.spotDraft = {}; this.changed(true); }
+        },
+        async importcafes() {
+            const list = this.missingCafes();
+            if (list.length) await this.run(() => store.addCafes(list), "toastCafesAdded");
         },
         async samples() {
             if (!(await this.confirm(I18N.t("confirmSamples"), I18N.t("addSamples")))) return;

@@ -41,7 +41,7 @@ function filtered() {
         const s = c.status;
         return f === "quiet" ? s.noise.value === "low" : f === "outlets" ? s.outlets.value === "yes"
             : f === "empty" ? s.occupancy.value === "empty" : f === "near" ? c.distance != null && c.distance <= 1500
-            : f === "open" ? c.isOpen : f === "favorite" ? c.favorite : true;
+            : f === "open" ? c.isOpen && c.openHour != null : f === "favorite" ? c.favorite : true;
     });
 }
 
@@ -86,14 +86,64 @@ function gate() {
     const known = ["web", "permission", "location_off", "no_wifi", "blocked"].includes(reason);
     const again = reason === "web" || reason === "blocked" ? "" : btn("check", t("checkAgain"), "ghost");
     return { ok: false, html: known ? box("block", "📶", t("gate_" + reason), t("gate_" + reason + "Body"), again)
-        : box("block", "📍", t("gateNotHere"), t("gateNotHereBody"), again) };
+        : box("block", "📍", t("gateNotHere"), t(App.user.isAdmin ? "gateNotHereAdmin" : "gateNotHereBody"), again) };
 }
 
 const flagBtn = (kind, x) => App.user && x.uid === App.user.uid ? "" : `<button type="button" class="button link" data-act="flag" data-kind="${kind}" data-id="${x.id}">${t("flag")}</button>`;
 const removed = (x) => `<div class="feed-item removed"><div class="feed-body">🚫 ${t("hiddenByAdmin", { reason: t("reason_" + ((x.moderation || {}).reason || "spam")) })} · ${I18N.ago(App.age(x))}</div></div>`;
 
-let map, layer, heat;
+let bigMap = null, homeMap = null;
 const HEAT_FULL = 10;       // bu kadar bagli kisi = en sicak renk
+const LABEL_ZOOM = 17;      // adlar bu yakinliktan itibaren yazilir, yoksa ust uste biner
+const PIN = { empty: "var(--green)", medium: "var(--amber)", full: "var(--red)" };
+
+/* mini: ana sayfadaki kucuk harita. Sayfa kaydirmayi engellemesin diye surukleme kapali. */
+function makeMap(el, mini) {
+    const map = L.map(el, { zoomControl: false, attributionControl: true, ...(mini ? { dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : {}) });
+    map.attributionControl.setPrefix(false);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    L.control.zoom({ position: "topright" }).addTo(map);
+    const layer = L.layerGroup().addTo(map);
+    const labels = () => el.classList.toggle("show-labels", map.getZoom() >= LABEL_ZOOM || App.cafes().length <= 6);
+    map.on("zoomend", labels);
+    let framed = "";
+    const frame = () => {
+        const cafes = App.cafes(), p = App.position;
+        const near = p && cafes.some((c) => c.distance < 3000);
+        const key = near ? "me" : cafes.length ? "all" : "none";
+        if (framed === key || framed === "me") return;      // kullanici haritayi gezerken geri cekme
+        framed = key;
+        if (near) map.setView([p.lat, p.lng], 15, { animate: false });
+        else if (cafes.length) map.fitBounds(cafes.map((c) => [c.lat, c.lng]), { padding: [45, 45], maxZoom: 16, animate: false });
+        else map.setView(p ? [p.lat, p.lng] : [37.2153, 28.3636], 14, { animate: false });
+    };
+    frame();
+    const heat = L.heatLayer([], { radius: 55, blur: 35, minOpacity: 0.35, max: 1, maxZoom: 1, gradient: { 0.2: "#6fb583", 0.55: "#e3b34a", 0.9: "#be4536" } }).addTo(map);
+    return { el, map, destroy() { L.Util.cancelAnimFrame(heat._frame); map.remove(); }, update() {
+        frame(); labels();
+        const cafes = App.cafes();
+        heat.setLatLngs(cafes.filter((c) => c.connected).map((c) => [c.lat, c.lng, Math.min(1, 0.15 + c.connected / HEAT_FULL)]));
+        layer.clearLayers();
+        if (App.position) {
+            const me = [App.position.lat, App.position.lng];
+            L.circle(me, { radius: 120, color: "#3E7A55", weight: 1.5, dashArray: "5 5", fillColor: "#3E7A55", fillOpacity: 0.12, interactive: false }).addTo(layer);
+            L.marker(me, { interactive: false, icon: L.divIcon({ className: "", iconSize: [18, 18], html: '<div class="me-dot"></div>' }) }).addTo(layer);
+        }
+        cafes.forEach((c) => {
+            L.marker([c.lat, c.lng], { alt: c.name, title: c.name, zIndexOffset: c.connected * 100, icon: L.divIcon({ className: "", iconSize: [0, 0],
+                html: `<div class="spot-pin" style="--pin:${PIN[c.status.occupancy.value] || "var(--brown)"}"><i><b>${esc(c.emoji)}</b></i>${c.connected ? `<em>${c.connected}</em>` : ""}<small>${esc(c.name)}</small></div>` }) })
+                .on("click", () => App.go("detail", { id: c.id })).addTo(layer);
+        });
+    } };
+}
+const legend = () => `<div class="map-legend">${[["--green", "legendEmpty"], ["--amber", "legendMedium"], ["--red", "legendFull"], ["--brown", "legendNoData"]].map(([c, k]) => `<span><i style="background:var(${c})"></i>${t(k)}</span>`).join("")}</div>`;
+const importBtn = () => { const n = App.user && App.user.isAdmin && App.loaded ? App.missingCafes().length : 0; return n ? `<div style="margin-top:12px">${btn("importcafes", t("importCafes", { n }), "block")}</div>` : ""; };
+/* Yonetici, mekan sayfasindan da Wi-Fi kaydedebilir */
+function wifiBox(c) {
+    if (!App.user || !App.user.isAdmin) return "";
+    const n = App.data.aps.filter((a) => a.cafeId === c.id).length;
+    return `<div class="gate ${n ? "ok" : "block"}"><span class="gate-icon">📶</span><div><b>${n ? t("apCount", { n }) : t("apNone")}</b>${t("linkWifiHint")}<br>${btn("linkwifi", t("linkWifi"), "", `data-id="${c.id}"`)}</div></div>`;
+}
 
 export const Views = {
     esc,
@@ -127,38 +177,28 @@ export const Views = {
         <form class="search-form"><span class="search-icon">⌕</span>
             <input type="search" data-bind="search" aria-label="${t("search")}" placeholder="${t("searchPlaceholder")}" value="${esc(App.search)}"></form>
         <div class="filter-chips">${FILTERS.map((f) => `<button type="button" class="chip${App.filter === f ? " active" : ""}" aria-pressed="${App.filter === f}" data-act="filter" data-v="${f}">${t("filter" + f[0].toUpperCase() + f.slice(1))}</button>`).join("")}</div>
-        </section>${bestPick()}${heading(null, "nearbyTitle")}<div id="results">${Views.results()}</div>`),
+        </section>${importBtn()}${bestPick()}${heading("mapEyebrow", "homeMapTitle")}
+        <div class="map-shell"><div id="home-map" class="mini-map"></div>${legend()}</div>${btn("go", t("openBigMap"), "ghost block", 'data-to="map"')}
+        ${heading("nearbyEyebrow", "nearbyTitle")}<div id="results">${Views.results()}</div>`),
 
     /* ---------- isi haritasi ---------- */
     map: () => `<div class="map-view"><div class="map-head"><h1>${t("mapTitle")}</h1><p class="section-description">${t("mapDesc")}</p></div>
         <div id="map"></div><div class="map-foot"><div class="heat-scale">${t("legendLow")}<i></i>${t("legendHigh")}</div><div id="map-note"></div></div></div>`,
-    mapMount() {
-        map = L.map("map", { zoomControl: false, attributionControl: true });
-        map.attributionControl.setPrefix(false);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
-        L.control.zoom({ position: "topright" }).addTo(map);
-        layer = L.layerGroup().addTo(map);
-        const pts = App.cafes().map((c) => [c.lat, c.lng]);
-        if (pts.length) map.fitBounds(pts, { padding: [55, 55], maxZoom: 16 });
-        else map.setView(App.position ? [App.position.lat, App.position.lng] : [37.2153, 28.3636], 14);
-        heat = L.heatLayer([], { radius: 55, blur: 35, minOpacity: 0.35, max: 1, maxZoom: 1, gradient: { 0.2: "#6fb583", 0.55: "#e3b34a", 0.9: "#be4536" } }).addTo(map);
-        Views.mapUpdate();
-    },
+    mapMount() { bigMap = makeMap(document.getElementById("map"), false); Views.mapUpdate(); },
     mapUpdate() {
-        const cafes = App.cafes();
-        heat.setLatLngs(cafes.filter((c) => c.connected).map((c) => [c.lat, c.lng, Math.min(1, 0.15 + c.connected / HEAT_FULL)]));
-        layer.clearLayers();
-        cafes.forEach((c) => {
-            const occ = c.status.occupancy.value;
-            const pin = occ === "empty" ? "var(--green)" : occ === "medium" ? "var(--amber)" : occ === "full" ? "var(--red)" : "var(--ink-faint)";
-            L.marker([c.lat, c.lng], { alt: c.name, icon: L.divIcon({ className: "", iconSize: [0, 0],
-                html: `<div class="spot-pin" style="--pin:${pin}"><span>${esc(c.emoji)} ${c.connected}</span><small>${esc(c.name)}</small></div>` }) })
-                .on("click", () => App.go("detail", { id: c.id })).addTo(layer);
-        });
-        if (App.position) L.marker([App.position.lat, App.position.lng], { interactive: false, icon: L.divIcon({ className: "", iconSize: [18, 18], html: '<div class="me-dot"></div>' }) }).addTo(layer);
-        document.getElementById("map-note").textContent = cafes.some((c) => c.connected) ? "" : t("noConnected");
+        bigMap.update();
+        document.getElementById("map-note").textContent = App.cafes().some((c) => c.connected) ? "" : t("noConnected");
     },
-    mapDestroy() { if (map) { map.remove(); map = null; } },
+    mapDestroy() { if (bigMap) { bigMap.destroy(); bigMap = null; } },
+
+    /* Ana sayfa her yenilendiginde ayni harita yerine geri konur, bastan kurulmaz. */
+    homeMapMount() {
+        const slot = document.getElementById("home-map");
+        if (homeMap) { slot.replaceWith(homeMap.el); homeMap.map.invalidateSize(false); }
+        else homeMap = makeMap(slot, true);
+        homeMap.update();
+    },
+    homeMapDestroy() { if (homeMap) { homeMap.destroy(); homeMap = null; } },
 
     /* ---------- detay ---------- */
     detail({ id }) {
@@ -176,11 +216,12 @@ export const Views = {
         const trend = App.trend(id);
         return wrap(`${back}${eyebrow("liveStatus")}<h1 class="page-title">${esc(c.name)}</h1>
             <p class="page-subtitle">⌖ ${esc(I18N.area(c))}${c.distance != null ? " · " + t("awayDistance", { d: I18N.distance(c.distance) }) : ""} ·
-                <b style="color:var(--${c.isOpen ? "green" : "red"}-ink)">${t(c.closed ? "permClosed" : c.isOpen ? "openNow" : "closedNow")}</b>
-                (${String(c.openHour).padStart(2, "0")}:00–${String(c.closeHour).padStart(2, "0")}:00)</p>
+                ${c.openHour == null && !c.closed ? t("hoursUnknown") : `<b style="color:var(--${c.isOpen ? "green" : "red"}-ink)">${t(c.closed ? "permClosed" : c.isOpen ? "openNow" : "closedNow")}</b>
+                ${c.openHour == null ? "" : `(${String(c.openHour).padStart(2, "0")}:00–${String(c.closeHour).padStart(2, "0")}:00)`}`}</p>
             <div class="detail-grid" style="margin-top:16px">
                 <div class="detail-photo ${themeOf(c)}" style="min-height:120px">${sampleTag(c)}${fav(c)}<span>${esc(c.emoji)}</span></div>
                 <div class="panels">
+                    ${wifiBox(c)}
                     <div class="panel"><div class="connected"><b>📶 ${c.connected}</b><div>${t("connectedLabel")}</div></div><p class="panel-note">${t("connectedNote", { n: App.presenceMin })}</p></div>
                     <div class="panel"><p class="panel-label">👥 ${t("occupancy")}</p><p class="panel-number">${occ.pct != null ? t("percentFull", { n: occ.pct }) : "—"}</p>${track(occ.pct)}
                         <p class="panel-note">${occ.known ? I18N.note("occupancy", occ.value) : t("noDataNote")}</p><p class="panel-time">${time(occ)}</p>${agree(occ)}</div>
@@ -257,7 +298,7 @@ export const Views = {
             <div class="stats" style="margin-top:14px">${[[cafes.length, "statSpots"], [D.reports.filter((r) => App.valid(r)).length, "statValid"], [Object.keys(groups).length, "statFlags"], [D.comments.length, "statComments"]].map(([n, k]) => `<div class="stat"><b>${n}</b><small>${t(k)}</small></div>`).join("")}</div>
             ${heading(null, "flaggedTitle")}<div class="feed">${flagged || `<div class="empty-state">${t("noFlags")}</div>`}</div>
 
-            ${heading(null, "spotsTitle", t("spotsDesc"))}
+            ${heading(null, "spotsTitle", t("spotsDesc"))}${importBtn()}
             <div class="feed">${cafes.map((c) => { const n = D.aps.filter((a) => a.cafeId === c.id).length; return `<div class="feed-item"><div class="feed-body"><div class="feed-head"><b>${esc(c.emoji)} ${esc(c.name)}</b>${c.sample ? `<span class="status-chip">${t("sampleBadge")}</span>` : ""}${c.closed ? `<span class="status-chip chip-high">${t("permClosed")}</span>` : c.visible === false ? `<span class="status-chip chip-unknown">${t("hidden")}</span>` : ""}</div>
                 <p class="muted">📶 ${n ? t("apCount", { n }) : t("apNone")}</p>
                 <div class="row-actions">${btn("linkwifi", t("linkWifi"), "small", `data-id="${c.id}"`)}${n ? btn("clearwifi", t("clearWifi"), "ghost small", `data-id="${c.id}"`) : ""}
