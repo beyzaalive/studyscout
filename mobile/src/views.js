@@ -1,0 +1,275 @@
+/* ==========================================================
+   StudyScout mobil: ekranlar
+   ========================================================== */
+import L from "./leaflet-global.js";
+import "leaflet.heat";
+import "leaflet/dist/leaflet.css";
+import { I18N } from "./i18n.js";
+import { App } from "./app.js";
+import { TTL_MIN, METRICS, VALUES } from "./core.js";
+
+const t = (k, v) => I18N.t(k, v);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const META = {
+    occupancy: { icon: "👥", empty: ["chip-low", "🟢"], medium: ["chip-mid", "🟡"], full: ["chip-high", "🔴"] },
+    noise: { icon: "🔈", low: ["chip-low", "🤫"], medium: ["chip-mid", "🔉"], high: ["chip-high", "🔊"] },
+    temperature: { icon: "🌡", cool: ["chip-cool", "❄️"], comfortable: ["chip-low", "🙂"], warm: ["chip-high", "🔥"] },
+    outlets: { icon: "🔌", yes: ["chip-low", "✅"], few: ["chip-mid", "⚠️"], no: ["chip-high", "❌"] }
+};
+const FILTERS = ["all", "quiet", "outlets", "empty", "near", "open", "favorite"];
+const THEMES = ["photo-one", "photo-two", "photo-three", "photo-four", "photo-five", "photo-six"];
+const themeOf = (c) => THEMES[[...c.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 6];
+
+const chip = (m, v) => v ? `<span class="status-chip ${META[m][v][0]}">${META[m][v][1]} ${esc(I18N.value(m, v))}</span>`
+    : `<span class="status-chip chip-unknown">— ${t("noData")}</span>`;
+const chipsOf = (r) => METRICS.filter((m) => r[m]).map((m) => chip(m, r[m])).join("");
+const track = (pct) => `<div class="track ${pct == null ? "none" : pct < 45 ? "" : pct < 75 ? "mid" : "high"}"><span style="width:${pct ?? 0}%"></span></div>`;
+const initials = (n) => String(n).trim().split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
+const eyebrow = (k) => `<p class="eyebrow"><span class="eyebrow-dot"></span>${t(k)}</p>`;
+const btn = (act, label, cls = "", attrs = "") => `<button type="button" class="button ${cls}" data-act="${act}" data-busy ${attrs}>${label}</button>`;
+const heading = (eb, title, desc) => `<div class="section-heading">${eb ? eyebrow(eb) : ""}<h2>${t(title)}</h2>${desc ? `<p class="section-description">${desc}</p>` : ""}</div>`;
+const footer = () => `<footer class="footer"><div class="footer-brand">StudyScout<span>.</span></div><p>${t("tagline")}</p></footer>`;
+const wrap = (html) => `<div class="view view-enter">${html}</div>${footer()}`;
+const sampleTag = (c) => c.sample ? `<span class="photo-label">${t("sampleBadge")}</span>` : "";
+const canPost = () => App.user && !App.user.isBlocked;
+
+function filtered() {
+    const q = App.search.trim().toLocaleLowerCase("tr"), f = App.filter;
+    return App.cafes().filter((c) => {
+        if (q && !(c.name + " " + c.areaTr + " " + c.areaEn).toLocaleLowerCase("tr").includes(q)) return false;
+        const s = c.status;
+        return f === "quiet" ? s.noise.value === "low" : f === "outlets" ? s.outlets.value === "yes"
+            : f === "empty" ? s.occupancy.value === "empty" : f === "near" ? c.distance != null && c.distance <= 1500
+            : f === "open" ? c.isOpen : f === "favorite" ? c.favorite : true;
+    });
+}
+
+const fav = (c) => `<button type="button" class="fav-button" data-act="fav" data-id="${c.id}" aria-pressed="${c.favorite}" aria-label="${t(c.favorite ? "removeFromFavorites" : "addToFavorites")}">${c.favorite ? "⭐" : "☆"}</button>`;
+
+function card(c) {
+    const s = c.status, pct = s.occupancy.pct;
+    return `<article class="cafe-card" data-act="go" data-to="detail" data-id="${c.id}">
+        <div class="cafe-photo ${themeOf(c)}">${sampleTag(c)}${fav(c)}<span class="photo-art">${esc(c.emoji)}</span>
+            ${c.isOpen ? "" : `<span class="closed-flag">${t("closedNow")}</span>`}</div>
+        <div class="cafe-info">
+            <div class="cafe-title-row"><h3>${esc(c.name)}</h3><span class="connected-tag">📶 ${c.connected}</span></div>
+            <p class="cafe-area">⌖ ${esc(I18N.area(c))}${c.distance != null ? `<span class="distance-tag">${I18N.distance(c.distance)}</span>` : ""}</p>
+            ${s.reportCount ? `<div class="status-row">${METRICS.slice(1).filter((m) => s[m].known).map((m) => chip(m, s[m].value)).join("")}
+                <span class="occupancy-value">${pct != null ? t("percentFull", { n: pct }) : ""}</span></div>${track(pct)}` : ""}
+            <p class="muted">${s.latest ? t("updatedAgo", { time: I18N.ago(App.age(s.latest)) }) : t("noValidReport", { ttl: TTL_MIN })}</p>
+            <button type="button" class="card-footer" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;min-height:44px;align-items:center" data-act="go" data-to="detail" data-id="${c.id}"><span>${t("viewDetails")}</span><span>→</span></button>
+        </div></article>`;
+}
+
+function bestPick() {
+    const b = App.cafes().filter((c) => c.score > 0).sort((x, y) => y.score - x.score)[0];
+    if (!b) return "";
+    const C = 2 * Math.PI * 27;
+    return `<div class="best-pick" data-act="go" data-to="detail" data-id="${b.id}">
+        <div class="best-pick-art ${themeOf(b)}">${esc(b.emoji)}</div>
+        <div class="best-pick-body">${eyebrow("bestPickEyebrow")}<h3>${esc(b.name)}</h3>
+            <div class="best-pick-reasons">${b.reasons.map((r) => `<span class="status-chip chip-low">${t("reason_" + r)}</span>`).join("")}</div></div>
+        <div class="best-pick-score"><div class="score-ring"><svg viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="27" fill="none" stroke="var(--track)" stroke-width="6"/>
+            <circle cx="32" cy="32" r="27" fill="none" stroke="var(--green)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C * b.score / 100} ${C}"/></svg>
+            <b>${b.score}</b></div><small>${t("matchScore")}</small></div></div>`;
+}
+
+/* Bildirim yapabilir mi, yapamazsa neden? */
+function gate() {
+    const box = (cls, icon, title, body, action = "") =>
+        `<div class="gate ${cls}"><span class="gate-icon">${icon}</span><div><b>${title}</b>${body}${action ? `<br>${action}` : ""}</div></div>`;
+    if (!App.user) return { ok: false, html: box("block", "🔒", t("gateLogin"), t("gateLoginBody"), btn("signin", t("signIn"))) };
+    const { cafeId, reason } = App.here, c = cafeId && App.cafe(cafeId);
+    if (c) return { ok: true, html: box("ok", "✅", esc(t("gateOk", { name: c.name })), t("gateOkBody2", { ttl: TTL_MIN })) };
+    const known = ["web", "permission", "location_off", "no_wifi", "blocked"].includes(reason);
+    const again = reason === "web" || reason === "blocked" ? "" : btn("check", t("checkAgain"), "ghost");
+    return { ok: false, html: known ? box("block", "📶", t("gate_" + reason), t("gate_" + reason + "Body"), again)
+        : box("block", "📍", t("gateNotHere"), t("gateNotHereBody"), again) };
+}
+
+const flagBtn = (kind, x) => App.user && x.uid === App.user.uid ? "" : `<button type="button" class="button link" data-act="flag" data-kind="${kind}" data-id="${x.id}">${t("flag")}</button>`;
+const removed = (x) => `<div class="feed-item removed"><div class="feed-body">🚫 ${t("hiddenByAdmin", { reason: t("reason_" + ((x.moderation || {}).reason || "spam")) })} · ${I18N.ago(App.age(x))}</div></div>`;
+
+let map, layer, heat;
+const HEAT_FULL = 10;       // bu kadar bagli kisi = en sicak renk
+
+export const Views = {
+    esc,
+
+    chrome() {
+        document.getElementById("topbar").innerHTML = `<button type="button" class="brand" data-act="go" data-to="home">StudyScout<span>.</span></button><div class="topbar-spacer"></div>
+            <div class="topbar-tools"><div class="lang-toggle">${["tr", "en"].map((l) => `<button type="button" data-act="lang" data-v="${l}" class="${App.lang === l ? "active" : ""}" aria-pressed="${App.lang === l}">${l.toUpperCase()}</button>`).join("")}</div>
+            <button type="button" class="icon-button" data-act="theme" aria-label="${t("appearance")}">${App.theme === "dark" ? "☀️" : "🌙"}</button></div>`;
+        const tabs = [["home", "🏠", "navHome"], ["map", "🗺️", "navMap"], ["report", "📝", "navReport"]];
+        if (App.user && App.user.isAdmin) tabs.push(["admin", "🛡️", "navAdmin"]);
+        tabs.push(["profile", "👤", "navProfile"]);
+        const on = App.view === "detail" ? "home" : App.view;
+        document.getElementById("tabbar").innerHTML = tabs.map(([v, i, k]) =>
+            `<button type="button" data-act="go" data-to="${v}" class="${on === v ? "active" : ""}" ${on === v ? 'aria-current="page"' : ""}><span aria-hidden="true">${i}</span>${t(k)}</button>`).join("");
+    },
+
+    sheet: (title, options) => `<div role="dialog" aria-modal="true"><h3>${title}</h3>${options.map(([v, label, danger]) =>
+        btn("sheet", label, "block" + (danger ? " danger" : " ghost"), `data-v="${v}"`)).join("")}${btn("sheet", t("cancel"), "link")}</div>`,
+
+    /* ---------- ana sayfa ---------- */
+    results() {
+        const rows = filtered();
+        if (!App.loaded) return `<div class="empty-state">${App.error ? t("loadError") : t("loading")}</div>`;
+        if (!App.cafes().length) return `<div class="empty-state"><b>${t("noSpotsYet")}</b><br>${t("noSpotsYetHint")}</div>`;
+        return rows.length ? `<div class="cafe-grid">${rows.map(card).join("")}</div>`
+            : `<div class="empty-state"><b>${t("noResults")}</b><br>${t("noResultsHint")}</div>`;
+    },
+    home: () => wrap(`<section class="hero">${eyebrow("heroEyebrow")}
+        <h1 class="brand-name">STUDY<br><span>SCOUT</span></h1><h2 class="hero-title">${t("heroTitle")}</h2>
+        <p class="hero-desc">${t("heroDesc", { ttl: TTL_MIN })}</p>
+        <form class="search-form"><span class="search-icon">⌕</span>
+            <input type="search" data-bind="search" aria-label="${t("search")}" placeholder="${t("searchPlaceholder")}" value="${esc(App.search)}"></form>
+        <div class="filter-chips">${FILTERS.map((f) => `<button type="button" class="chip${App.filter === f ? " active" : ""}" aria-pressed="${App.filter === f}" data-act="filter" data-v="${f}">${t("filter" + f[0].toUpperCase() + f.slice(1))}</button>`).join("")}</div>
+        </section>${bestPick()}${heading(null, "nearbyTitle")}<div id="results">${Views.results()}</div>`),
+
+    /* ---------- isi haritasi ---------- */
+    map: () => `<div class="map-view"><div class="map-head"><h1>${t("mapTitle")}</h1><p class="section-description">${t("mapDesc")}</p></div>
+        <div id="map"></div><div class="map-foot"><div class="heat-scale">${t("legendLow")}<i></i>${t("legendHigh")}</div><div id="map-note"></div></div></div>`,
+    mapMount() {
+        map = L.map("map", { zoomControl: false, attributionControl: true });
+        map.attributionControl.setPrefix(false);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+        L.control.zoom({ position: "topright" }).addTo(map);
+        layer = L.layerGroup().addTo(map);
+        const pts = App.cafes().map((c) => [c.lat, c.lng]);
+        if (pts.length) map.fitBounds(pts, { padding: [55, 55], maxZoom: 16 });
+        else map.setView(App.position ? [App.position.lat, App.position.lng] : [37.2153, 28.3636], 14);
+        heat = L.heatLayer([], { radius: 55, blur: 35, minOpacity: 0.35, max: 1, maxZoom: 1, gradient: { 0.2: "#6fb583", 0.55: "#e3b34a", 0.9: "#be4536" } }).addTo(map);
+        Views.mapUpdate();
+    },
+    mapUpdate() {
+        const cafes = App.cafes();
+        heat.setLatLngs(cafes.filter((c) => c.connected).map((c) => [c.lat, c.lng, Math.min(1, 0.15 + c.connected / HEAT_FULL)]));
+        layer.clearLayers();
+        cafes.forEach((c) => {
+            const occ = c.status.occupancy.value;
+            const pin = occ === "empty" ? "var(--green)" : occ === "medium" ? "var(--amber)" : occ === "full" ? "var(--red)" : "var(--ink-faint)";
+            L.marker([c.lat, c.lng], { alt: c.name, icon: L.divIcon({ className: "", iconSize: [0, 0],
+                html: `<div class="spot-pin" style="--pin:${pin}"><span>${esc(c.emoji)} ${c.connected}</span><small>${esc(c.name)}</small></div>` }) })
+                .on("click", () => App.go("detail", { id: c.id })).addTo(layer);
+        });
+        if (App.position) L.marker([App.position.lat, App.position.lng], { interactive: false, icon: L.divIcon({ className: "", iconSize: [18, 18], html: '<div class="me-dot"></div>' }) }).addTo(layer);
+        document.getElementById("map-note").textContent = cafes.some((c) => c.connected) ? "" : t("noConnected");
+    },
+    mapDestroy() { if (map) { map.remove(); map = null; } },
+
+    /* ---------- detay ---------- */
+    detail({ id }) {
+        const c = App.cafe(id);
+        const back = `<button type="button" class="back-link" data-act="go" data-to="home">${t("back")}</button>`;
+        if (!c) return wrap(back + `<div class="empty-state">${t("loading")}</div>`);
+        const s = c.status, occ = s.occupancy;
+        const here = App.here.cafeId === c.id;
+        const reports = App.reportsOf(id).slice(0, 10);
+        const comments = App.data.comments.filter((x) => x.cafeId === id);
+        const time = (d) => d.known ? t("updatedAgo", { time: I18N.ago(d.ageMin) }) : t("noValidReport", { ttl: TTL_MIN });
+        const agree = (d) => d.known && d.total > 1 ? `<span class="consensus${d.agree > 1 ? " strong" : ""}">👥 ${t("consensusOf", { agree: d.agree, total: d.total })}</span>` : "";
+        const panel = (m) => `<div class="panel small"><p class="panel-label">${META[m].icon} ${t(m)}</p>${chip(m, s[m].value)}
+            <p class="panel-note">${s[m].known ? I18N.note(m, s[m].value) : t("noDataNote")}</p><p class="panel-time">${time(s[m])}</p>${agree(s[m])}</div>`;
+        const trend = App.trend(id);
+        return wrap(`${back}${eyebrow("liveStatus")}<h1 class="page-title">${esc(c.name)}</h1>
+            <p class="page-subtitle">⌖ ${esc(I18N.area(c))}${c.distance != null ? " · " + t("awayDistance", { d: I18N.distance(c.distance) }) : ""} ·
+                <b style="color:var(--${c.isOpen ? "green" : "red"}-ink)">${t(c.closed ? "permClosed" : c.isOpen ? "openNow" : "closedNow")}</b>
+                (${String(c.openHour).padStart(2, "0")}:00–${String(c.closeHour).padStart(2, "0")}:00)</p>
+            <div class="detail-grid" style="margin-top:16px">
+                <div class="detail-photo ${themeOf(c)}" style="min-height:120px">${sampleTag(c)}${fav(c)}<span>${esc(c.emoji)}</span></div>
+                <div class="panels">
+                    <div class="panel"><div class="connected"><b>📶 ${c.connected}</b><div>${t("connectedLabel")}</div></div><p class="panel-note">${t("connectedNote", { n: App.presenceMin })}</p></div>
+                    <div class="panel"><p class="panel-label">👥 ${t("occupancy")}</p><p class="panel-number">${occ.pct != null ? t("percentFull", { n: occ.pct }) : "—"}</p>${track(occ.pct)}
+                        <p class="panel-note">${occ.known ? I18N.note("occupancy", occ.value) : t("noDataNote")}</p><p class="panel-time">${time(occ)}</p>${agree(occ)}</div>
+                    <div class="panel-row">${["noise", "temperature", "outlets"].map(panel).join("")}</div>
+                    ${here ? btn("go", t("updateThisCafe"), "block", 'data-to="report"') : btn("go", t(App.user ? "lockedNotHere" : "lockedNeedLogin"), "block ghost", 'data-to="report"')}
+                </div></div>
+
+            ${heading("commentsEyebrow", "commentsTitle")}
+            ${canPost() ? `<form class="form-card" style="margin-bottom:12px"><textarea class="field" data-bind="comment" maxlength="280" aria-label="${t("commentSend")}" placeholder="${t("commentPlaceholder")}">${esc(App.commentDraft)}</textarea>
+                <div class="row-actions">${btn("comment", t("commentSend"), "", `data-id="${c.id}"`)}</div></form>`
+                : App.user ? "" : btn("signin", t("commentLogin"), "block ghost")}
+            <div class="feed" style="margin-top:12px">${comments.length ? comments.map((x) => x.hidden ? removed(x) : `<div class="feed-item"><div class="avatar">${esc(initials(x.name))}</div>
+                <div class="feed-body"><div class="feed-head"><b>${esc(x.name)}</b><time>${I18N.ago(App.age(x))}</time></div><p class="feed-text">${esc(x.text)}</p>
+                ${App.user && x.uid === App.user.uid ? `<button type="button" class="button link" data-act="delcomment" data-id="${x.id}">${t("delete")}</button>` : flagBtn("comments", x)}</div></div>`).join("") : `<div class="empty-state">${t("noComments")}</div>`}</div>
+
+            ${heading("recentReportsEyebrow", "recentReportsTitle", t("recentReportsDesc", { ttl: TTL_MIN }))}
+            <div class="feed">${reports.length ? reports.map((r) => r.hidden ? removed(r) : `<div class="feed-item${App.valid(r) ? "" : " expired"}"><div class="avatar">${esc(initials(r.name))}</div>
+                <div class="feed-body"><div class="feed-head"><b>${esc(r.name)}</b><time>${I18N.ago(App.age(r))}</time>${App.valid(r) ? "" : `<span class="status-chip chip-unknown">${t("expired")}</span>`}</div>
+                <div class="feed-chips">${chipsOf(r)}</div>${flagBtn("reports", r)}</div></div>`).join("") : `<div class="empty-state">${t("noReportsYet")}</div>`}</div>
+
+            ${heading("trendEyebrow", "trendTitle")}
+            <div class="trend">${trend.filter((x) => x.pct != null).length < 2 ? `<p class="section-description">${t("trendNoData")}</p>`
+                : `<div class="trend-bars">${trend.map((x) => `<div class="trend-col"><div class="trend-bar ${x.pct == null ? "none" : x.pct < 45 ? "" : x.pct < 75 ? "mid" : "high"}" style="height:${x.pct == null ? 4 : x.pct}%"></div><span class="trend-hour">${String(x.hour).padStart(2, "0")}</span></div>`).join("")}</div>`}</div>`);
+    },
+
+    /* ---------- bildirim ---------- */
+    report() {
+        const g = gate(), d = App.draft;
+        const q = { occupancy: "howCrowded", noise: "howLoud", temperature: "howTemp", outlets: "howOutlets" };
+        const any = METRICS.some((m) => d[m]);
+        return wrap(`${eyebrow("reportEyebrow")}<h1 class="page-title">${t("reportTitle")}</h1><p class="page-subtitle">${t("reportSubtitle")}</p>
+            <div class="form-card" style="margin-top:16px">${g.html}
+            ${g.ok ? METRICS.map((m) => `<div class="form-group"><h3>${t(q[m])}</h3><div class="option-grid">${VALUES[m].map((v) =>
+                `<button type="button" class="option${d[m] === v ? " selected" : ""}" aria-pressed="${d[m] === v}" data-act="pick" data-m="${m}" data-v="${v}"><span>${META[m][v][1]}</span>${I18N.value(m, v)}</button>`).join("")}</div></div>`).join("") +
+                `<button type="button" class="check-card${d.anon ? " checked" : ""}" role="checkbox" aria-checked="${d.anon}" data-act="anon"><span class="check-box">✓</span><span class="check-text"><b>${t("anonymous")}</b><small>${t("anonymousNote")}</small></span></button>
+                ${btn("share", t("shareUpdate"), "block", any ? "" : "disabled")}` : ""}</div>
+            <div class="form-card" style="margin-top:14px"><h3 style="margin:0 0 6px">${t("privacyTitle")}</h3><p class="section-description" style="margin:0">${t("privacyBody")}</p></div>`);
+    },
+
+    /* ---------- profil ---------- */
+    profile() {
+        const u = App.user;
+        const mine = u ? App.data.reports.filter((r) => r.uid === u.uid).slice(0, 20) : [];
+        return wrap(`${eyebrow("profileEyebrow")}<h1 class="page-title">${t("profileTitle")}</h1>
+            ${u ? `<div class="form-card" style="margin-top:16px"><h3 style="margin:0">${esc(u.name)}</h3><p class="section-description">${esc(u.email)}</p>
+                ${u.isAdmin ? `<p><span class="status-chip chip-low">🛡️ ${t("adminBadge")}</span></p>` : ""}${btn("signout", t("signOut"), "ghost block")}</div>
+                <div class="section-heading"><h2>${t("myReports")}</h2></div><div class="feed">${mine.length ? mine.map((r) => `<div class="feed-item${App.valid(r) ? "" : " expired"}"><div class="feed-body"><div class="feed-head"><b>${esc((App.cafe(r.cafeId) || {}).name || "—")}</b><time>${I18N.ago(App.age(r))}</time></div><div class="feed-chips">${chipsOf(r)}</div></div></div>`).join("") : `<div class="empty-state">${t("noMyReports")}</div>`}</div>`
+                : `<div class="form-card" style="margin-top:16px"><p class="section-description" style="margin-top:0">${t("signInNote")}</p>${btn("signin", t("signIn"), "block")}</div>`}
+            <p class="section-description" style="margin-top:26px">${t("aboutBody")}</p>`);
+    },
+
+    /* ---------- yonetici ---------- */
+    admin() {
+        if (!App.user || !App.user.isAdmin) return wrap(`<h1 class="page-title">${t("adminTitle")}</h1><div class="lock"><div style="font-size:42px">🔒</div><h3>${t("adminLockedTitle")}</h3><p>${t("adminLockedBody")}</p></div>`);
+        const D = App.data, cafes = App.cafes(true), name = (id) => (cafes.find((c) => c.id === id) || { name: "—" }).name;
+        const groups = {};
+        D.flags.forEach((f) => { (groups[f.targetId] = groups[f.targetId] || []).push(f); });
+        const modButtons = (kind, x) => (x.hidden ? btn("restore", t("restore"), "ghost small", `data-kind="${kind}" data-id="${x.id}"`) : btn("hide", t("hide"), "ghost small", `data-kind="${kind}" data-id="${x.id}"`)) +
+            (x.uid === App.user.uid || D.blocked.some((b) => b.id === x.uid) ? "" : btn("block", t("block"), "ghost small", `data-uid="${esc(x.uid)}" data-name="${esc(x.name)}"`));
+        const body = (kind, x) => kind === "comments" ? `<p class="feed-text">${esc(x.text)}</p>` : `<div class="feed-chips">${chipsOf(x)}</div>`;
+        const flagged = Object.entries(groups).map(([id, fs]) => {
+            const kind = fs[0].kind, x = (D[kind] || []).find((r) => r.id === id);
+            if (!x) return "";
+            const others = D.reports.filter((r) => r.cafeId === x.cafeId && r.id !== id && App.valid(r)).slice(0, 4);
+            const cafe = cafes.find((c) => c.id === x.cafeId);
+            return `<div class="feed-item"><div class="feed-body"><div class="feed-head"><b>${esc(name(x.cafeId))}</b> · ${esc(x.name)}<time>${I18N.ago(App.age(x))}</time></div>${body(kind, x)}
+                <p class="muted">🚩 ${t("flaggedTimes", { n: fs.length })}: ${[...new Set(fs.map((f) => t("reason_" + f.reason)))].join(", ")}</p>
+                <p class="muted">${others.length ? t("contextOthers", { list: "" }) + "</p>" + others.map((r) => `<div class="feed-chips">${chipsOf(r)}</div>`).join("") + "<p class='muted'>" : t("contextNone") + " "}${t("contextConnected", { n: cafe ? cafe.connected : 0 })}</p>
+                <div class="row-actions">${btn("dismiss", t("dismiss"), "small", `data-id="${id}"`)}${modButtons(kind, x)}</div></div></div>`;
+        }).join("");
+        const f = (k, label, extra = "") => `<label class="${extra.includes("wide") ? "wide" : ""}">${label}<input class="field" data-bind="spot.${k}" value="${esc(App.spotDraft[k] || "")}" ${extra.replace("wide", "")}></label>`;
+        return wrap(`${eyebrow("adminEyebrow")}<h1 class="page-title">${t("adminTitle")}</h1><p class="page-subtitle">${t("adminSubtitle")}</p>
+            <div class="gate ok" style="margin-top:14px"><span class="gate-icon">⚖️</span><div>${t("adminRule")}</div></div>
+            <div class="stats" style="margin-top:14px">${[[cafes.length, "statSpots"], [D.reports.filter((r) => App.valid(r)).length, "statValid"], [Object.keys(groups).length, "statFlags"], [D.comments.length, "statComments"]].map(([n, k]) => `<div class="stat"><b>${n}</b><small>${t(k)}</small></div>`).join("")}</div>
+            ${heading(null, "flaggedTitle")}<div class="feed">${flagged || `<div class="empty-state">${t("noFlags")}</div>`}</div>
+
+            ${heading(null, "spotsTitle", t("spotsDesc"))}
+            <div class="feed">${cafes.map((c) => { const n = D.aps.filter((a) => a.cafeId === c.id).length; return `<div class="feed-item"><div class="feed-body"><div class="feed-head"><b>${esc(c.emoji)} ${esc(c.name)}</b>${c.sample ? `<span class="status-chip">${t("sampleBadge")}</span>` : ""}${c.closed ? `<span class="status-chip chip-high">${t("permClosed")}</span>` : c.visible === false ? `<span class="status-chip chip-unknown">${t("hidden")}</span>` : ""}</div>
+                <p class="muted">📶 ${n ? t("apCount", { n }) : t("apNone")}</p>
+                <div class="row-actions">${btn("linkwifi", t("linkWifi"), "small", `data-id="${c.id}"`)}${n ? btn("clearwifi", t("clearWifi"), "ghost small", `data-id="${c.id}"`) : ""}
+                ${btn("visible", t(c.visible === false ? "publish" : "unpublish"), "ghost small", `data-id="${c.id}" data-v="${c.visible === false ? 1 : 0}"`)}${btn("closed", t(c.closed ? "markOpen" : "markClosed"), "ghost small", `data-id="${c.id}" data-v="${c.closed ? 0 : 1}"`)}</div></div></div>`; }).join("") || `<div class="empty-state">${t("noSpotsYet")}</div>`}</div>
+
+            <form class="form-card" style="margin-top:16px"><h3 style="margin:0 0 10px">${t("addSpot")}</h3><div class="field-grid">
+                ${f("name", t("fieldName"), 'wide maxlength="60"')}${f("areaTr", t("fieldArea"), 'wide maxlength="60"')}${f("areaEn", t("fieldAreaEn"), 'wide maxlength="60"')}
+                ${f("lat", t("fieldLat"), 'inputmode="decimal"')}${f("lng", t("fieldLng"), 'inputmode="decimal"')}${f("open", t("fieldOpen"), 'inputmode="numeric" placeholder="8"')}${f("close", t("fieldClose"), 'inputmode="numeric" placeholder="23"')}${f("emoji", t("fieldEmoji"), 'maxlength="4" placeholder="☕"')}</div>
+                <div class="row-actions">${btn("locate", "📍 " + t("useMyLocation"), "ghost")}${btn("addspot", t("addSpotButton"))}</div></form>
+            ${cafes.some((c) => c.sample) ? "" : `<div style="margin-top:12px">${btn("samples", t("addSamples"), "ghost block")}</div>`}
+
+            ${heading(null, "recentTitle")}<div class="feed">${D.reports.slice(0, 15).map((r) => `<div class="feed-item${App.valid(r) ? "" : " expired"}"><div class="feed-body"><div class="feed-head"><b>${esc(name(r.cafeId))}</b> · ${esc(r.name)}<time>${I18N.ago(App.age(r))}</time>${r.hidden ? `<span class="status-chip chip-unknown">${t("hidden")}</span>` : ""}</div><div class="feed-chips">${chipsOf(r)}</div><div class="row-actions">${modButtons("reports", r)}</div></div></div>`).join("") || `<div class="empty-state">${t("noReportsYet").replace(/^.*$/, "—")}</div>`}</div>
+            ${D.blocked.length ? heading(null, "blockedTitle") + `<div class="feed">${D.blocked.map((b) => `<div class="feed-item"><div class="feed-body"><b>${esc(b.name)}</b><div class="row-actions">${btn("unblock", t("unblock"), "ghost small", `data-uid="${esc(b.id)}"`)}</div></div></div>`).join("")}</div>` : ""}`);
+    }
+};
