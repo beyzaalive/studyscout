@@ -169,6 +169,10 @@ export function connectedCounts(presence, now) {
     return out;
 }
 
+/** Mekanin bolgesi: campus | kotekli | centre */
+export const areaOf = (c) => /^MSKÜ/.test(c.areaTr || "") ? "campus" : c.lat < 37.18 ? "kotekli" : "centre";
+const AREA_ORDER = { campus: 0, kotekli: 1, centre: 2 };
+
 export function buildCafes(data, position, favorites, now) {
     const counts = connectedCounts(data.presence, now);
     const list = data.cafes.map((c) => {
@@ -176,8 +180,8 @@ export function buildCafes(data, position, favorites, now) {
         const status = statusOf(reports, now);
         const distance = haversine(position, c);
         const isOpen = isOpenAt(c, new Date(now));
-        return { ...c, status, sampled: !!status.latest && !!status.latest.sample, distance, isOpen, connected: counts[c.id] || 0,
+        return { ...c, area: areaOf(c), status, sampled: !!status.latest && !!status.latest.sample, distance, isOpen, connected: counts[c.id] || 0,
             favorite: favorites.includes(c.id), ...scoreOf(status, isOpen, distance) };
     });
-    return list.sort((a, b) => (a.distance ?? 1e12) - (b.distance ?? 1e12) || a.name.localeCompare(b.name));
+    return list.sort((a, b) => (a.distance ?? 1e12) - (b.distance ?? 1e12) || AREA_ORDER[a.area] - AREA_ORDER[b.area] || a.name.localeCompare(b.name));
 }

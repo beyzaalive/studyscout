@@ -3,7 +3,7 @@
    ========================================================== */
 import { I18N } from "./i18n.js";
 import { buildCafes, trendOf, isValid, ageMin, nearbyCafes, withSamples, sampleTrend, PRESENCE_MIN } from "./core.js";
-import { currentWifi, currentPosition } from "./native.js";
+import { currentWifi, currentPosition, barsFor } from "./native.js";
 import { Views } from "./views.js";
 import { MUGLA_CAFES } from "./mugla-cafes.js";
 import { store as memory } from "./store-memory.js";
@@ -26,7 +26,8 @@ export const App = {
     here: { cafeId: null, reason: null, via: null, options: [] }, checking: false,
     lang: prefs.get("lang", "tr"), theme: prefs.get("theme", "light"),
     favorites: prefs.get("favs", []), samples: prefs.get("samples", true),
-    view: "home", params: {}, filter: "all", search: "",
+    view: "home", params: {}, filter: "all", area: "all", search: "",
+    trail: [],                                            // geri tusu icin gezilen sayfalar
     draft: null, commentDraft: "", commentAnon: false, commentAsk: false, spotDraft: {},
     dirty: false,
 
@@ -34,6 +35,7 @@ export const App = {
         I18N.setLang(this.lang);
         document.documentElement.lang = this.lang;
         document.documentElement.dataset.theme = this.theme;
+        barsFor(this.theme);
         this.resetDraft();
         this.watch();
         store.onUser((u) => {
@@ -56,12 +58,6 @@ export const App = {
         document.addEventListener("input", (e) => this.onInput(e));
         document.addEventListener("change", (e) => this.onInput(e));
         document.addEventListener("submit", (e) => { e.preventDefault(); document.activeElement.blur(); });
-        history.replaceState({ v: "home" }, "");
-        window.addEventListener("popstate", (e) => {              // telefonun geri tusu
-            if (!document.getElementById("sheet").hidden) { this.closeSheet(null); }
-            const s = e.state || { v: "home" };
-            this.go(s.v, s.p, true);
-        });
         this.render();
     },
 
@@ -131,13 +127,33 @@ export const App = {
     /* ---- ekran ---- */
     resetDraft() { this.draft = { cafeId: this.here.cafeId, anon: false }; },
 
-    go(view, params, fromHistory) {
-        if (!fromHistory && (view !== this.view || (params || {}).id !== this.params.id)) history.pushState({ v: view, p: params || {} }, "");
-        this.view = view; this.params = params || {};
+    /** replace: bulunulan sayfa geri listesine girmesin (or. gonderilmis form) */
+    go(view, params, replace) {
+        const p = params || {};
+        if (view === "home") this.trail = [];                 // ana sayfa en basta
+        else if (!replace && (view !== this.view || p.id !== this.params.id))
+            this.trail.push({ view: this.view, params: this.params, top: document.getElementById("viewport").scrollTop });
+        this.show(view, p, 0);
+        if (view === "report" && this.user) this.checkHere(true);
+    },
+    show(view, params, top) {
+        this.view = view; this.params = params;
         this.commentDraft = ""; this.commentAnon = false; this.commentAsk = false;
         this.render();
-        document.getElementById("viewport").scrollTop = 0;
-        if (view === "report" && this.user) this.checkHere(true);
+        document.getElementById("viewport").scrollTop = top;
+    },
+    /** Telefonun geri tusu ve ekrandaki geri oku. false: uygulamadan cikilabilir. (MainActivity cagirir) */
+    back() {
+        if (!document.getElementById("sheet").hidden) { this.closeSheet(null); return true; }
+        const last = this.trail.pop();
+        if (last) { this.show(last.view, last.params, last.top); return true; }
+        if (this.view !== "home") { this.go("home"); return true; }
+        if (this.search || this.filter !== "all" || this.area !== "all") {
+            this.search = ""; this.filter = "all"; this.area = "all"; this.render(); return true;
+        }
+        if (Date.now() - (this._exitAt || 0) < 2500) { this._exitAt = 0; return false; }
+        this._exitAt = Date.now(); this.toast(I18N.t("backAgain"));
+        return true;
     },
 
     /** Veri degisti: kullanici yazi yazarken ekrani altindan cekme. */
@@ -155,10 +171,9 @@ export const App = {
         if (this.view === "map" && host.querySelector("#map")) Views.mapUpdate();   // haritayi bastan kurma
         else {
             Views.mapDestroy();
-            if (this.view !== "home") Views.homeMapDestroy();
             host.innerHTML = Views[this.view](this.params);
             if (this.view === "map") Views.mapMount();
-            if (this.view === "home") Views.homeMapMount();
+            Views.miniMapMount();
         }
         host.scrollTop = top;
         const c2 = host.querySelector(".filter-chips");
@@ -246,7 +261,9 @@ export const App = {
         sheet(d) { this.closeSheet(d.v || null); },
         go(d) { this.go(d.to, { id: d.id }); },
         retry() { this.watch(); this.render(); },
-        filter(d) { this.filter = d.v; this.render(); },
+        back() { this.back(); },
+        filter(d) { this.filter = this.filter === d.v ? "all" : d.v; this.render(); },
+        area(d) { this.area = d.v; this.render(); },
         fav(d) {
             const on = !this.favorites.includes(d.id);
             this.favorites = on ? this.favorites.concat(d.id) : this.favorites.filter((x) => x !== d.id);
@@ -254,10 +271,10 @@ export const App = {
             this.toast(I18N.t(on ? "toastFavAdded" : "toastFavRemoved"));
             this.render();
         },
-        lang(d) { this.lang = d.v; I18N.setLang(d.v); document.documentElement.lang = d.v; prefs.set("lang", d.v); this.view === "map" ? this.go("map") : this.render(); },
+        lang(d) { this.lang = d.v; I18N.setLang(d.v); document.documentElement.lang = d.v; prefs.set("lang", d.v); this.render(); },
         theme() {
             this.theme = this.theme === "dark" ? "light" : "dark";
-            document.documentElement.dataset.theme = this.theme; prefs.set("theme", this.theme); this.render();
+            document.documentElement.dataset.theme = this.theme; barsFor(this.theme); prefs.set("theme", this.theme); this.render();
         },
         async signin() {
             try { await store.signIn(); }
@@ -290,7 +307,7 @@ export const App = {
             const cafeId = r.cafeId;
             const name = r.anon ? I18N.t("anonName") : this.displayName();
             if (await this.run(async () => { await this.confirmHere(cafeId); await store.addReport({ cafeId, name, ...m }); }, "toastLive")) {
-                this.resetDraft(); this.go("detail", { id: cafeId });
+                this.resetDraft(); this.trail = []; this.view = "home"; this.params = {}; this.go("detail", { id: cafeId });
             }
         },
 

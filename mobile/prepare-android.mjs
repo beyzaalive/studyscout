@@ -16,10 +16,10 @@ const adaptive = `<?xml version="1.0" encoding="utf-8"?>
 `;
 mkdirSync(res + "/mipmap-anydpi-v26", { recursive: true });
 for (const f of ["ic_launcher", "ic_launcher_round"]) writeFileSync(res + "/mipmap-anydpi-v26/" + f + ".xml", adaptive);
-// Acilis ekrani: hazir mavi gorsel yerine uygulamanin krem zemini
+// Acilis ekrani: hazir mavi gorsel yerine uygulamanin beyaz zemini
 for (const d of readdirSync(res)) if (d.startsWith("drawable")) rmSync(res + "/" + d + "/splash.png", { force: true });
 writeFileSync(res + "/drawable/splash.xml", `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#F6F0E7"/></shape>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#FFFFFF"/></shape>
 `);
 
 const mf = app + "/AndroidManifest.xml";
