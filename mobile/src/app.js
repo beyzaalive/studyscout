@@ -54,6 +54,10 @@ export const App = {
         window.addEventListener("online", () => this.notice());
         window.addEventListener("offline", () => this.notice());
         document.addEventListener("focusout", () => setTimeout(() => { if (this.dirty) this.changed(); }, 150));
+        // Parmak haritadayken ekrani yenileme: yakinlastirma yarida kalmasin
+        document.addEventListener("touchstart", (e) => { this.touching = !!e.target.closest(".leaflet-container"); }, { passive: true });
+        const lift = (e) => { if (e.touches.length) return; this.touching = false; setTimeout(() => { if (this.dirty && !this.touching) this.changed(); }, 400); };
+        document.addEventListener("touchend", lift); document.addEventListener("touchcancel", lift);
         document.addEventListener("click", (e) => this.onClick(e));
         document.addEventListener("input", (e) => this.onInput(e));
         document.addEventListener("change", (e) => this.onInput(e));
@@ -159,7 +163,7 @@ export const App = {
     /** Veri degisti: kullanici yazi yazarken ekrani altindan cekme. */
     changed(force) {
         const a = document.activeElement;
-        if (!force && a && a.matches("input, textarea, select")) { this.dirty = true; return; }
+        if (!force && (this.touching || (a && a.matches("input, textarea, select")))) { this.dirty = true; return; }
         this.render();
     },
 

@@ -7,7 +7,7 @@ import "leaflet/dist/leaflet.css";
 import { I18N } from "./i18n.js";
 import { App } from "./app.js";
 import { icon } from "./icons.js";
-import { cover, kindOf, KIND_ICON, KIND_VALUE } from "./art.js";
+import { cover, PHOTO_CREDITS, kindOf, KIND_ICON, KIND_VALUE } from "./art.js";
 import { TTL_MIN, METRICS, VALUES, tally } from "./core.js";
 
 const t = (k, v) => I18N.t(k, v);
@@ -29,7 +29,7 @@ const chip = (m, v) => v ? `<span class="status-chip ${META[m][v][0]}">${icon(ME
 const chipsOf = (r) => METRICS.filter((m) => r[m]).map((m) => chip(m, r[m])).join("");
 const track = (pct) => `<div class="track ${pct == null ? "none" : pct < 45 ? "" : pct < 75 ? "mid" : "high"}"><span style="width:${pct ?? 0}%"></span></div>`;
 const initials = (n) => String(n).trim().split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
-const eyebrow = (k) => `<p class="eyebrow"><span class="eyebrow-dot"></span>${t(k)}</p>`;
+const eyebrow = (k) => `<p class="eyebrow">${t(k)}</p>`;
 const btn = (act, label, cls = "", attrs = "") => `<button type="button" class="button ${cls}" data-act="${act}" data-busy ${attrs}>${label}</button>`;
 const heading = (eb, title, desc) => `<div class="section-heading">${eb ? eyebrow(eb) : ""}<h2>${t(title)}</h2>${desc ? `<p class="section-description">${desc}</p>` : ""}</div>`;
 const footer = () => `<footer class="footer"><div class="footer-brand">StudyScout<span>.</span></div><p>${t("tagline")}</p></footer>`;
@@ -118,29 +118,34 @@ const HEAT_FULL = 10;       // bu kadar bagli kisi = en sicak renk
 const LABEL_ZOOM = 17;      // adlar bu yakinliktan itibaren yazilir, yoksa ust uste biner
 const PIN = { empty: "var(--green)", medium: "var(--amber)", full: "var(--red)" };
 
-/* mini: ana sayfadaki kucuk harita. Sayfa kaydirmayi engellemesin diye surukleme kapali. */
+/* mini: ana sayfadaki kucuk harita. Tek parmak sayfayi kaydirir, iki parmak ya da cift dokunma haritayi
+   buyutur. Buyutuldukten sonra tek parmakla da gezilir; haritanin disina dokununca sayfa kaydirmaya doner. */
 function makeMap(el, mini) {
-    const map = L.map(el, { zoomControl: false, attributionControl: true, ...(mini ? { dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false } : {}) });
+    const map = L.map(el, { zoomControl: false, attributionControl: true, ...(mini ? { dragging: false, scrollWheelZoom: false, boxZoom: false, keyboard: false } : {}) });
     map.attributionControl.setPrefix(false);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     L.control.zoom({ position: "topright" }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     const labels = () => el.classList.toggle("show-labels", map.getZoom() >= LABEL_ZOOM || App.cafes().length <= 6);
     map.on("zoomend", labels);
-    let framed = "";
+    let framed = "", framing = false, touched = false;
+    map.on("zoomstart", () => { if (framing) return; touched = true; if (mini) map.dragging.enable(); });
+    const release = (e) => { if (!el.contains(e.target)) map.dragging.disable(); };
+    if (mini) document.addEventListener("pointerdown", release);
     const frame = () => {
         const cafes = App.cafes(), p = App.position;
         const near = p && cafes.some((c) => c.distance < 3000);
         const key = near ? "me" : cafes.length ? "all" : "none";
-        if (framed === key || framed === "me") return;      // kullanici haritayi gezerken geri cekme
-        framed = key;
+        if (framed === key || framed === "me" || touched) return;      // kullanici haritayi gezerken geri cekme
+        framed = key; framing = true;
         if (near) map.setView([p.lat, p.lng], 15, { animate: false });
         else if (cafes.length) map.fitBounds((cafes.some((c) => c.area === "kotekli") ? cafes.filter((c) => c.area !== "centre") : cafes).map((c) => [c.lat, c.lng]), { padding: [45, 45], maxZoom: 16, animate: false });
         else map.setView(p ? [p.lat, p.lng] : [37.2153, 28.3636], 14, { animate: false });
+        framing = false;
     };
     frame();
     const heat = L.heatLayer([], { radius: 55, blur: 35, minOpacity: 0.35, max: 1, maxZoom: 1, gradient: { 0.2: "#6fb583", 0.55: "#e3b34a", 0.9: "#be4536" } }).addTo(map);
-    return { el, map, destroy() { L.Util.cancelAnimFrame(heat._frame); map.remove(); }, update() {
+    return { el, map, destroy() { document.removeEventListener("pointerdown", release); L.Util.cancelAnimFrame(heat._frame); map.remove(); }, update() {
         frame(); labels();
         const cafes = App.cafes();
         heat.setLatLngs(cafes.filter((c) => c.connected).map((c) => [c.lat, c.lng, Math.min(1, 0.15 + c.connected / HEAT_FULL)]));
@@ -159,11 +164,11 @@ function makeMap(el, mini) {
 }
 const legend = () => `<div class="map-legend">${[["--green", "legendEmpty"], ["--amber", "legendMedium"], ["--red", "legendFull"], ["--brown", "legendNoData"]].map(([c, k]) => `<span><i style="background:var(${c})"></i>${t(k)}</span>`).join("")}</div>`;
 const importBtn = () => { const n = App.user && App.user.isAdmin && App.loaded ? App.missingCafes().length : 0; return n ? `<div style="margin-top:12px">${btn("importcafes", icon("coffee") + t("importCafes", { n }), "block")}</div>` : ""; };
-/* Yonetici, mekan sayfasindan da Wi-Fi kaydedebilir */
-function wifiBox(c) {
-    if (!App.user || !App.user.isAdmin) return "";
-    const n = App.data.aps.filter((a) => a.cafeId === c.id).length;
-    return `<div class="gate ${n ? "ok" : "block"}"><span class="gate-icon">${icon("wifi")}</span><div><b>${n ? t("apCount", { n }) : t("apNone")}</b>${t("linkWifiHint")}<br>${btn("linkwifi", t("linkWifi"), "", `data-id="${c.id}"`)}</div></div>`;
+/* Yonetici bildirim yaparken: buranin Wi-Fi'i kayitli degilse eklemeyi onerir */
+function wifiBox() {
+    const id = App.here.via === "near" && App.here.cafeId;
+    if (!id || !App.user.isAdmin || App.data.aps.some((a) => a.cafeId === id)) return "";
+    return `<div class="form-card" style="margin-top:14px"><h3 style="margin:0 0 6px">${t("linkWifiTitle")}</h3><p class="section-description" style="margin:0 0 12px">${t("linkWifiHint")}</p>${btn("linkwifi", icon("wifi") + t("linkWifi"), "ghost block", `data-id="${id}"`)}</div>`;
 }
 
 export const Views = {
@@ -192,9 +197,8 @@ export const Views = {
         return rows.length ? `<div class="cafe-grid">${rows.map(card).join("")}</div>`
             : `<div class="empty-state"><b>${t("noResults")}</b><br>${t("noResultsHint")}</div>`;
     },
-    home: () => wrap(`<section class="hero">${eyebrow("heroEyebrow")}
+    home: () => wrap(`<section class="hero">
         <h1 class="brand-name">STUDY<br><span>SCOUT</span></h1><h2 class="hero-title">${t("heroTitle")}</h2>
-        <p class="hero-desc">${t("heroDesc", { ttl: TTL_MIN })}</p>
         <form class="search-form"><span class="search-icon">${icon("search")}</span>
             <input type="search" data-bind="search" aria-label="${t("search")}" placeholder="${t("searchPlaceholder")}" value="${esc(App.search)}"></form>
         <div class="filter-chips">${FILTERS.map((f) => `<button type="button" class="chip${App.filter === f ? " active" : ""}" aria-pressed="${App.filter === f}" data-act="filter" data-v="${f}">${FILTER_ICON[f] ? icon(FILTER_ICON[f]) : ""}${t("filter" + f[0].toUpperCase() + f.slice(1))}</button>`).join("")}</div>
@@ -235,15 +239,14 @@ export const Views = {
         const panel = (m) => `<div class="panel small"><p class="panel-label">${icon(META[m].icon)}${t(m)}</p>${chip(m, s[m].value)}
             <p class="panel-note">${s[m].known ? I18N.note(m, s[m].value) : t("noDataNote")}</p><p class="panel-time">${time(s[m])}</p>${agree(s[m])}</div>`;
         const { rows: trend, sample: trendSample } = App.trend(id);
-        return wrap(`${back}${eyebrow("liveStatus")}<h1 class="page-title">${esc(c.name)}</h1>
-            <p class="page-subtitle">${icon("map-pin")}${esc(I18N.area(c))}${c.distance != null ? " · " + t("awayDistance", { d: I18N.distance(c.distance) }) : ""} ·
-                ${c.openHour == null && !c.closed ? t("hoursUnknown") : `<b style="color:var(--${c.isOpen ? "green" : "red"}-ink)">${t(c.closed ? "permClosed" : c.isOpen ? "openNow" : "closedNow")}</b>
+        return wrap(`${back}<h1 class="page-title">${esc(c.name)}</h1>
+            <p class="page-subtitle">${icon("map-pin")}${esc(I18N.area(c))}${c.distance != null ? " · " + t("awayDistance", { d: I18N.distance(c.distance) }) : ""}
+                ${c.openHour == null && !c.closed ? "" : `· <b style="color:var(--${c.isOpen ? "green" : "red"}-ink)">${t(c.closed ? "permClosed" : c.isOpen ? "openNow" : "closedNow")}</b>
                 ${c.openHour == null ? "" : `(${String(c.openHour).padStart(2, "0")}:00–${String(c.closeHour).padStart(2, "0")}:00)`}`}</p>
             <div class="detail-grid" style="margin-top:16px">
-                <div><div class="detail-photo">${cover(c)}${sampleTag(c)}${fav(c)}</div>
-                    ${c.sample ? "" : `<a class="photos-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.name + " Muğla")}">${icon("external-link")}${t("googlePhotos")}</a>`}</div>
+                <div><div class="detail-photo">${cover(c)}<span class="photo-note">${t("photoNote")}</span>${sampleTag(c)}${fav(c)}</div>
+                    ${c.sample ? "" : `<a class="photos-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.name + " Muğla")}">${icon("map")}${t("googleDirections")}</a>`}</div>
                 <div class="panels">
-                    ${wifiBox(c)}
                     ${c.sampled ? `<div class="sample-note">${sampleChip()}<span>${t("sampleNote")}</span></div>` : ""}
                     <div class="panel"><div class="connected"><b>${icon("wifi")}${c.connected}</b><div>${t("connectedLabel")}</div></div><p class="panel-note">${t("connectedNote", { n: App.presenceMin })}</p></div>
                     <div class="panel"><p class="panel-label">${icon("users")}${t("occupancy")}</p><p class="panel-number">${occ.pct != null ? t("percentFull", { n: occ.pct }) : "—"}</p>${track(occ.pct)}
@@ -281,6 +284,7 @@ export const Views = {
                 `<button type="button" class="option${d[m] === v ? " selected" : ""}" aria-pressed="${d[m] === v}" data-act="pick" data-m="${m}" data-v="${v}"><span>${icon(META[m][v][1])}</span>${I18N.value(m, v)}</button>`).join("")}</div></div>`).join("") +
                 `${checkCard("anon", d.anon, t("anonymous"), t("anonymousNote"))}
                 ${btn("share", t("shareUpdate"), "block", any ? "" : "disabled")}` : ""}</div>
+            ${g.ok ? wifiBox() : ""}
             ${open.length ? heading(null, "openQuestions") + `<div class="feed">${open.map(commentItem).join("")}</div>` : ""}
             <div class="form-card" style="margin-top:14px"><h3 style="margin:0 0 6px">${t("privacyTitle")}</h3><p class="section-description" style="margin:0">${t("privacyBody")}</p></div>`);
     },
@@ -294,7 +298,7 @@ export const Views = {
                 ${u.isAdmin ? `<p><span class="status-chip chip-low">${icon("shield")}${t("adminBadge")}</span></p>` : ""}${btn("signout", t("signOut"), "ghost block")}</div>
                 <div class="section-heading"><h2>${t("myReports")}</h2></div><div class="feed">${mine.length ? mine.map((r) => `<div class="feed-item${App.valid(r) ? "" : " expired"}"><div class="feed-body"><div class="feed-head"><b>${esc((App.cafe(r.cafeId) || {}).name || "—")}</b><time>${I18N.ago(App.age(r))}</time></div><div class="feed-chips">${chipsOf(r)}</div></div></div>`).join("") : `<div class="empty-state">${t("noMyReports")}</div>`}</div>`
                 : `<div class="form-card" style="margin-top:16px"><p class="section-description" style="margin-top:0">${t("signInNote")}</p>${btn("signin", t("signIn"), "block")}</div>`}
-            <div style="margin-top:18px">${checkCard("samplesw", App.samples, t("samplesTitle"), t("samplesToggleNote"))}</div><p class="muted">${t("mapSource")}</p>`);
+            <div style="margin-top:18px">${checkCard("samplesw", App.samples, t("samplesTitle"), t("samplesToggleNote"))}</div><p class="muted">${t("mapSource")}<br>${t("photoSource")}: ${PHOTO_CREDITS}</p>`);
     },
 
     /* ---------- yonetici ---------- */

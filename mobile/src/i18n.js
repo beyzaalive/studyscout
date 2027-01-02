@@ -783,3 +783,14 @@ Object.assign(STRINGS.en, {
     importCafes: "Add {n} new spots to the list", mapSource: "Place data: OpenStreetMap and Overture Maps",
     lockedNotHere: "Report if you are here"
 });
+
+Object.assign(STRINGS.tr, {
+    googleDirections: "Google Haritalar'da yol tarifi", apNone: "Wi-Fi eklenmemiş", photoNote: "Temsili fotoğraf", photoSource: "Fotoğraflar (temsili), Unsplash",
+    linkWifiTitle: "Buranın Wi-Fi'ını ekle (yönetici)", linkWifiHint: "Kafenin Wi-Fi'ına bağlıysan bir kez ekle. Sonra buraya bağlananlar ısı haritasında görünür. Bildirim yapmak için gerekli değil.",
+    gateNotHereAdmin: "Yakınında kayıtlı bir mekân bulunamadı. Mekândaysan konumun şaşmış olabilir: pencereye yaklaşıp tekrar dene. Yeni bir yerse Yönetici sayfasından ekleyebilirsin."
+});
+Object.assign(STRINGS.en, {
+    googleDirections: "Directions in Google Maps", apNone: "No Wi-Fi added", photoNote: "Illustrative photo", photoSource: "Photos (illustrative), Unsplash",
+    linkWifiTitle: "Add this place's Wi-Fi (admin)", linkWifiHint: "If you are on the cafe's Wi-Fi, add it once. People who connect here then show on the heat map. Reporting does not need it.",
+    gateNotHereAdmin: "No listed spot was found near you. If you are at one, your location may be off: move near a window and try again. If it is a new place, add it from the Admin page."
+});
