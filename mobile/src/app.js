@@ -26,7 +26,7 @@ export const App = {
     here: { cafeId: null, reason: null, via: null, options: [] }, checking: false,
     lang: prefs.get("lang", "tr"), theme: prefs.get("theme", "light"),
     favorites: prefs.get("favs", []), samples: prefs.get("samples", true),
-    view: "home", params: {}, filter: "all", area: "all", search: "",
+    view: "home", params: {}, filter: "all", search: "",
     trail: [],                                            // geri tusu icin gezilen sayfalar
     draft: null, commentDraft: "", commentAnon: false, commentAsk: false, spotDraft: {},
     dirty: false,
@@ -148,8 +148,8 @@ export const App = {
         const last = this.trail.pop();
         if (last) { this.show(last.view, last.params, last.top); return true; }
         if (this.view !== "home") { this.go("home"); return true; }
-        if (this.search || this.filter !== "all" || this.area !== "all") {
-            this.search = ""; this.filter = "all"; this.area = "all"; this.render(); return true;
+        if (this.search || this.filter !== "all") {
+            this.search = ""; this.filter = "all"; this.render(); return true;
         }
         if (Date.now() - (this._exitAt || 0) < 2500) { this._exitAt = 0; return false; }
         this._exitAt = Date.now(); this.toast(I18N.t("backAgain"));
@@ -171,9 +171,10 @@ export const App = {
         if (this.view === "map" && host.querySelector("#map")) Views.mapUpdate();   // haritayi bastan kurma
         else {
             Views.mapDestroy();
+            if (this.view !== "home") Views.homeMapDestroy();
             host.innerHTML = Views[this.view](this.params);
             if (this.view === "map") Views.mapMount();
-            Views.miniMapMount();
+            if (this.view === "home") Views.homeMapMount();
         }
         host.scrollTop = top;
         const c2 = host.querySelector(".filter-chips");
@@ -262,8 +263,7 @@ export const App = {
         go(d) { this.go(d.to, { id: d.id }); },
         retry() { this.watch(); this.render(); },
         back() { this.back(); },
-        filter(d) { this.filter = this.filter === d.v ? "all" : d.v; this.render(); },
-        area(d) { this.area = d.v; this.render(); },
+        filter(d) { this.filter = d.v; this.render(); },
         fav(d) {
             const on = !this.favorites.includes(d.id);
             this.favorites = on ? this.favorites.concat(d.id) : this.favorites.filter((x) => x !== d.id);
@@ -271,7 +271,7 @@ export const App = {
             this.toast(I18N.t(on ? "toastFavAdded" : "toastFavRemoved"));
             this.render();
         },
-        lang(d) { this.lang = d.v; I18N.setLang(d.v); document.documentElement.lang = d.v; prefs.set("lang", d.v); this.render(); },
+        lang(d) { this.lang = d.v; I18N.setLang(d.v); document.documentElement.lang = d.v; prefs.set("lang", d.v); if (this.view === "map") Views.mapDestroy(), document.getElementById("viewport").replaceChildren(); this.render(); },
         theme() {
             this.theme = this.theme === "dark" ? "light" : "dark";
             document.documentElement.dataset.theme = this.theme; barsFor(this.theme); prefs.set("theme", this.theme); this.render();
